@@ -1,6 +1,6 @@
-# Aeostara Apple SDK 0.1.0-rc.1
+# Aeostara Apple SDK 0.1.0-rc.2
 
-This repository coordinates independently maintained native Apple realizations of the frozen Aeostara base and ASH authorities. The release candidate distributes two compiled binary Swift packages; source and binary qualification are recorded separately in the coordinated release record.
+This repository coordinates the independent macOS and iOS SDKs. RC2 is a source candidate. The host tests passed for both implementations. Xcode archives, simulator runs and binary consumer checks remain pending. The [RC1 packages](https://github.com/flynn33/Aeostara-Mac-iOS/releases/tag/sdk/apple/v0.1.0-rc.1) retain their original ASH version.
 
 | Branch | Role | Public products |
 |---|---|---|
@@ -14,11 +14,11 @@ Domain-only selection links Domain. Services selection includes its platform Dom
 
 Use only the named public SDK products and their declared dependency closure. Do not copy, vendor, submodule, recursively import, or link this entire repository into an application. Architecture/specification sources are authorities to read; tests and corpora are verification material; examples are references. Application templates, when explicitly designated, become application-owned code. These roles do not make the repository a runtime dependency. The macOS CLI is a separate executable. The iOS app shell is not the SDK and is not designated a production template. Package-manager source fetching alone is not whole-repository incorporation: actual product selection, linkage, resources, and source ownership determine the boundary.
 
-Install the extracted platform SDK as a local Swift package using its named products. The coordinated release contains platform SDK ZIPs, separate consumer-owned examples, an integration/qualification guide, a versioned release manifest, and `SHA256SUMS`. GitHub's automatically generated repository-source archives are not the SDK binaries. Platform-prefixed source tags record provenance rather than a shared conventional SwiftPM SemVer package index.
+For binary releases, install the extracted platform SDK as a local Swift package using its named products. Distribution includes platform SDK ZIPs, separate consumer-owned examples, an integration/qualification guide, a versioned release manifest, and `SHA256SUMS`. GitHub's automatically generated repository-source archives are not the SDK binaries. Platform-prefixed source tags record provenance rather than a shared conventional SwiftPM SemVer package index.
 
 ## Semantic authority
 
-Base `v1.0.0`: `774b981ef2267a41c1b1a59497b2b0746a86f32b`. Controlling ASH lineage: `e123f5d7fdbb381179971f721a3292c31eb1cbc2`. The native realization reads and binds these authorities without incorporating their repositories as runtime dependencies. See [coordinated release record](SDK_RELEASE.md), [baseline reference](AEOSTARA_BASELINE_REFERENCE.md), [branch isolation](BRANCH_ISOLATION.md), and [platform status](PLATFORM_STATUS_MATRIX.md).
+RC2 pins Aeostara `22cf8e5` and the ASH Pattern System `72b0a4e`. Both follow ASH-Model 1.1.0. Keep original observations intact, rebuild actions from trusted versioned records, and obtain a fresh decision before reusing a recovery plan. See [coordinated release record](SDK_RELEASE.md), [baseline reference](AEOSTARA_BASELINE_REFERENCE.md), [branch isolation](BRANCH_ISOLATION.md), and [platform status](PLATFORM_STATUS_MATRIX.md).
 
 The application owns explicit semantic mappings, recognized valid states, desired intent, policies, authorized filesystem scope, consent and lifecycle. Optional lean diagnostics do not replace mandatory durable audit or verified backup/restoration. Rich development diagnostic targets, producer tests, the macOS CLI, the iOS app shell and external authority material are excluded from SDK runtime packages.
 
