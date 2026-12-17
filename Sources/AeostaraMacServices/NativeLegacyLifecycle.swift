@@ -99,6 +99,9 @@ public final class NativeLegacyLifecycle: LegacySemanticLifecycle {
                 case .rollback: type = .rollbackExecuted
                 case .result: type = native.status == .noAction ? .noDrift : .validationPerformed
                 case .fallback, .containment, .safeHalt: type = .validationPerformed
+                @unknown default:
+                    // Preserve the native event name and sequence in the legacy audit details.
+                    type = .validationPerformed
                 }
                 return .init(eventID: event.auditEventID, type: type, timestamp: event.occurredAt, configFile: configPath,
                     details: ["nativeEventType": AnyCodable(event.eventType.rawValue), "nativeSequence": AnyCodable(event.eventSequence.description)])

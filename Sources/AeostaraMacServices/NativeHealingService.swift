@@ -300,6 +300,7 @@ public final class NativeHealingService {
                 case .safeHalt: status = .safeHalt; set(.safeHalt)
                 case .contained: status = .escalated; set(.contained)
                 case .failed: status = .escalated
+                @unknown default: status = .blocked
                 }
                 let ref = try evidence.append(message: "Recovery requires explicit application resolution",
                     details: .object([JSONMember("category", prepared.recoveryPlan.recoveryCategory.contractJSON)]))

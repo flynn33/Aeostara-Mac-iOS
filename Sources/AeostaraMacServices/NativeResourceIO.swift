@@ -71,8 +71,14 @@ public final class ScopedNativeResourceIO: NativeResourceIO {
         guard lstat(paths.root.path, &state) == 0 else { throw NativeResourceError.unavailable(errno) }
         rootIdentity = state
     }
-    private func location(_ role: NativeResourceRole) -> URL {
-        switch role { case .configuration: return paths.configuration; case .desired: return paths.desired; case .backup: return paths.backup; case .audit: return paths.audit }
+    private func location(_ role: NativeResourceRole) throws -> URL {
+        switch role {
+        case .configuration: return paths.configuration
+        case .desired: return paths.desired
+        case .backup: return paths.backup
+        case .audit: return paths.audit
+        @unknown default: throw NativeResourceError.scopeViolation
+        }
     }
     private func validateRoot() throws {
         var found = stat()
@@ -116,7 +122,7 @@ public final class ScopedNativeResourceIO: NativeResourceIO {
               (!mutable || state.st_nlink == 1), state.st_size >= 0, state.st_size <= 16 * 1024 * 1024 else { throw NativeResourceError.unsupportedResource }
     }
     public func read(_ role: NativeResourceRole) throws -> Data {
-        let url = location(role), dir = try parent(url)
+        let url = try location(role), dir = try parent(url)
         defer { Darwin.close(dir) }
         let fd = openat(dir, url.lastPathComponent, O_RDONLY | O_NOFOLLOW)
         guard fd >= 0 else { throw NativeResourceError.unavailable(errno) }

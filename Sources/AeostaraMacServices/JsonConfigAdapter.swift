@@ -63,6 +63,9 @@ public final class JsonConfigAdapter: IConfigAdapter {
                 }
             case .remove:
                 configData = JsonPath.remove(configData, dotPath: action.keyPath)
+            @unknown default:
+                // A future Domain action must never yield a partially applied plan.
+                return false
             }
         }
 
