@@ -1,6 +1,11 @@
 # Changelog
 
-Current Apple SDK version: `0.1.0-rc.1`. Earlier entries below retain the original upstream history and version series; they are not prior compiled Apple SDK releases.
+## [0.1.0-rc.2] — Unreleased
+
+- Updated the iOS SDK to the Aeostara `22cf8e5` development baseline, APS `72b0a4e` and ASH-Model 1.1.0.
+- Aligned the sixteen [9,4,4] masks, realm and transition identifiers, and canonical hashes. See the [migration guide](SDK/Documentation/Migration.md) before reusing stored records.
+- Separated structural validity from operational assessment and explicit target selection.
+- Bound the generated framework versions, build manifest and package manifest to the same SDK configuration and authority pins.
 
 ## [0.1.0-rc.1] - 2026-10-11
 

@@ -1,42 +1,51 @@
 import Foundation
 
+// Updated for the Aeostara 2.0.0-dev.1 contracts and APS coordinate convention.
+
 /// Native immutable values corresponding to the exact Aeostara base contract titles.
 public enum AeostaraContract {}
 
 public extension AeostaraContract {
     struct AdmissibilityResult: CanonicalContract {
         public static let contractName = "AdmissibilityResult"
-        public enum StatusValue: String, Codable { case VALID = "VALID"; case TRANSFORMATION_COMPATIBLE = "TRANSFORMATION_COMPATIBLE"; case TRANSFORMATION_INCOMPATIBLE = "TRANSFORMATION_INCOMPATIBLE"; case UNCLASSIFIED = "UNCLASSIFIED" }
+        public enum StatusValue: String, Codable { case WELL_FORMED_REALM, MALFORMED_INPUT }
+        public enum InputStatusValue: String, Codable { case WELL_FORMED, MALFORMED }
         public let resultID: String
-        public let stateReference: String
+        public let stateReference: String?
         public let status: StatusValue
-        public let orbitReference: String
+        public let orbitReference: String?
         public let diagnosticReference: DiagnosticReference
-        public init(resultID: String, stateReference: String, status: StatusValue, orbitReference: String, diagnosticReference: DiagnosticReference) throws {
-            var members: [JSONMember] = []
-            members.append(JSONMember("resultID", .string(resultID)))
-            members.append(JSONMember("stateReference", .string(stateReference)))
-            members.append(JSONMember("status", .string(status.rawValue)))
-            members.append(JSONMember("orbitReference", .string(orbitReference)))
-            members.append(JSONMember("diagnosticReference", diagnosticReference.jsonValue))
-            try self.init(jsonValue: .object(members))
+        public let inputStatus: InputStatusValue
+
+        public init(resultID: String, stateReference: String?, status: StatusValue, orbitReference: String?,
+                    diagnosticReference: DiagnosticReference, inputStatus: InputStatusValue) throws {
+            try ContractFields.validateInput(status, inputStatus, stateReference, orbitReference)
+            self.resultID = resultID
+            self.stateReference = stateReference
+            self.status = status
+            self.orbitReference = orbitReference
+            self.diagnosticReference = diagnosticReference
+            self.inputStatus = inputStatus
         }
         public init(jsonValue: JSONValue) throws {
-            let fields = try ContractFields(jsonValue, allowed: ["resultID", "stateReference", "status", "orbitReference", "diagnosticReference"], required: ["resultID", "stateReference", "status", "orbitReference", "diagnosticReference"])
-            self.resultID = try ContractFields.string(fields.require("resultID"))
-            self.stateReference = try ContractFields.string(fields.require("stateReference"))
-            self.status = try ContractFields.enumeration(StatusValue.self, fields.require("status"))
-            self.orbitReference = try ContractFields.string(fields.require("orbitReference"))
-            self.diagnosticReference = try DiagnosticReference(jsonValue: fields.require("diagnosticReference"))
+            let keys = ["resultID", "stateReference", "status", "orbitReference", "diagnosticReference", "inputStatus"]
+            let fields = try ContractFields(jsonValue, allowed: keys, required: keys)
+            try self.init(resultID: ContractFields.string(fields.require("resultID")),
+                          stateReference: fields.nullableString("stateReference"),
+                          status: ContractFields.enumeration(StatusValue.self, fields.require("status")),
+                          orbitReference: fields.nullableString("orbitReference"),
+                          diagnosticReference: DiagnosticReference(jsonValue: fields.require("diagnosticReference")),
+                          inputStatus: ContractFields.enumeration(InputStatusValue.self, fields.require("inputStatus")))
         }
         public var jsonValue: JSONValue {
-            var members: [JSONMember] = []
-            members.append(JSONMember("resultID", .string(resultID)))
-            members.append(JSONMember("stateReference", .string(stateReference)))
-            members.append(JSONMember("status", .string(status.rawValue)))
-            members.append(JSONMember("orbitReference", .string(orbitReference)))
-            members.append(JSONMember("diagnosticReference", diagnosticReference.jsonValue))
-            return .object(members)
+            .object([
+                JSONMember("resultID", .string(resultID)),
+                JSONMember("stateReference", stateReference.map(JSONValue.string) ?? .null),
+                JSONMember("status", .string(status.rawValue)),
+                JSONMember("orbitReference", orbitReference.map(JSONValue.string) ?? .null),
+                JSONMember("diagnosticReference", diagnosticReference.jsonValue),
+                JSONMember("inputStatus", .string(inputStatus.rawValue))
+            ])
         }
     }
 }
@@ -100,6 +109,9 @@ public extension AeostaraContract {
             self.admissibilityResult = try AdmissibilityResult(jsonValue: fields.require("admissibilityResult"))
             self.realmIdentity = try RealmIdentity(jsonValue: fields.require("realmIdentity"))
             self.diagnosticReference = try DiagnosticReference(jsonValue: fields.require("diagnosticReference"))
+            guard ashState.stateID == realmIdentity.realmID, admissibilityResult.stateReference == realmIdentity.stateReference else {
+                throw CanonicalJSONError.invalidContract("AshSemanticState.realmIdentity")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -131,10 +143,13 @@ public extension AeostaraContract {
         public init(jsonValue: JSONValue) throws {
             let fields = try ContractFields(jsonValue, allowed: ["stateID", "coordinates", "sourceReference", "canonicalHash"], required: ["stateID", "coordinates", "sourceReference", "canonicalHash"])
             self.stateID = try ContractFields.string(fields.require("stateID"))
-            self.coordinates = try ContractFields.array(fields.require("coordinates")).map { value in try ContractFields.integer(value) }
-            do { let value = try fields.require("coordinates"); guard try ContractFields.array(value).count >= 9 else { throw CanonicalJSONError.invalidContract("AshState.coordinates") }; guard try ContractFields.array(value).count <= 9 else { throw CanonicalJSONError.invalidContract("AshState.coordinates") }; for item in try ContractFields.array(value) { guard [0,1].contains(try ContractFields.integer(item)) else { throw CanonicalJSONError.invalidContract("AshState.coordinates[]") } } }
+            self.coordinates = try ContractFields.bits(fields.require("coordinates"))
             self.sourceReference = try ContractFields.string(fields.require("sourceReference"))
             self.canonicalHash = try ContractFields.string(fields.require("canonicalHash"))
+            guard stateID == NativeAshBindingProvider.realmID(coordinates),
+                  canonicalHash == (try NativeAshBindingProvider.stateHash(coordinates)) else {
+                throw CanonicalJSONError.invalidContract("AshState.identity")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -349,10 +364,15 @@ public extension AeostaraContract {
         public init(jsonValue: JSONValue) throws {
             let fields = try ContractFields(jsonValue, allowed: ["codewordSetID", "codewords", "sourceReference", "canonicalHash"], required: ["codewordSetID", "codewords", "sourceReference", "canonicalHash"])
             self.codewordSetID = try ContractFields.string(fields.require("codewordSetID"))
-            self.codewords = try ContractFields.array(fields.require("codewords")).map { value in try ContractFields.array(value).map { value in try ContractFields.integer(value) } }
-            do { let value = try fields.require("codewords"); guard try ContractFields.array(value).count >= 16 else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords") }; guard try ContractFields.array(value).count <= 16 else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords") }; for item in try ContractFields.array(value) { guard try ContractFields.array(item).count >= 9 else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords[]") }; guard try ContractFields.array(item).count <= 9 else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords[]") }; for item in try ContractFields.array(item) { guard [0,1].contains(try ContractFields.integer(item)) else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords[][]") } } } }
+            self.codewords = try ContractFields.array(fields.require("codewords")).map(ContractFields.bits)
             self.sourceReference = try ContractFields.string(fields.require("sourceReference"))
             self.canonicalHash = try ContractFields.string(fields.require("canonicalHash"))
+            guard codewordSetID == NativeAshBindingProvider.codewordSetID,
+                  codewords == NativeAshBindingProvider.canonicalCodewords,
+                  sourceReference == NativeAshBindingProvider.codewordSource,
+                  canonicalHash == "75e5d01a2a6909c36295a08733c2a89feb6dfd76944a75e3ec70fdbd20c6de65" else {
+                throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.identity")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -386,10 +406,13 @@ public extension AeostaraContract {
             let fields = try ContractFields(jsonValue, allowed: ["transformationID", "inputState", "codeword", "outputState", "diagnosticReference"], required: ["transformationID", "inputState", "codeword", "outputState", "diagnosticReference"])
             self.transformationID = try ContractFields.string(fields.require("transformationID"))
             self.inputState = try AshState(jsonValue: fields.require("inputState"))
-            self.codeword = try ContractFields.array(fields.require("codeword")).map { value in try ContractFields.integer(value) }
-            do { let value = try fields.require("codeword"); guard try ContractFields.array(value).count >= 9 else { throw CanonicalJSONError.invalidContract("CodewordTransformation.codeword") }; guard try ContractFields.array(value).count <= 9 else { throw CanonicalJSONError.invalidContract("CodewordTransformation.codeword") }; for item in try ContractFields.array(value) { guard [0,1].contains(try ContractFields.integer(item)) else { throw CanonicalJSONError.invalidContract("CodewordTransformation.codeword[]") } } }
+            self.codeword = try ContractFields.bits(fields.require("codeword"))
             self.outputState = try AshState(jsonValue: fields.require("outputState"))
             self.diagnosticReference = try DiagnosticReference(jsonValue: fields.require("diagnosticReference"))
+            guard NativeAshBindingProvider.canonicalCodewords.contains(codeword),
+                  outputState.coordinates == (try NativeAshBindingProvider.xor(inputState.coordinates, codeword)) else {
+                throw CanonicalJSONError.invalidContract("CodewordTransformation.codeword")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -849,37 +872,58 @@ public extension AeostaraContract {
 public extension AeostaraContract {
     struct FallbackDecision: CanonicalContract {
         public static let contractName = "FallbackDecision"
-        public enum StatusValue: String, Codable { case SELECTED = "SELECTED"; case UNAVAILABLE = "UNAVAILABLE"; case BLOCKED = "BLOCKED" }
+        public enum StatusValue: String, Codable { case RECOVERED_VIA_FALLBACK_REPLACEMENT, ESCALATE_TO_CONTAINMENT }
         public let fallbackDecisionID: String
         public let registryReference: String
-        public let selectedCandidateID: String
+        public let selectedCandidateID: String?
         public let status: StatusValue
         public let diagnosticReference: DiagnosticReference
-        public init(fallbackDecisionID: String, registryReference: String, selectedCandidateID: String, status: StatusValue, diagnosticReference: DiagnosticReference) throws {
-            var members: [JSONMember] = []
-            members.append(JSONMember("fallbackDecisionID", .string(fallbackDecisionID)))
-            members.append(JSONMember("registryReference", .string(registryReference)))
-            members.append(JSONMember("selectedCandidateID", .string(selectedCandidateID)))
-            members.append(JSONMember("status", .string(status.rawValue)))
-            members.append(JSONMember("diagnosticReference", diagnosticReference.jsonValue))
-            try self.init(jsonValue: .object(members))
+        public let reassessment: SystemStateClass?
+
+        public init(fallbackDecisionID: String, registryReference: String, selectedCandidateID: String?,
+                    status: StatusValue, diagnosticReference: DiagnosticReference, reassessment: SystemStateClass?) throws {
+            guard ["FALLBACK-STATE-001", "FALLBACK-STATE-002", "FALLBACK-STATE-999"].contains(registryReference) else {
+                throw CanonicalJSONError.invalidContract("FallbackDecision.registryReference")
+            }
+            switch status {
+            case .RECOVERED_VIA_FALLBACK_REPLACEMENT:
+                guard registryReference != "FALLBACK-STATE-999", let candidate = selectedCandidateID,
+                      ContractFields.isRealmID(candidate), let result = reassessment,
+                      [.STABLE, .CORRECTABLE, .UNSTABLE].contains(result) else {
+                    throw CanonicalJSONError.invalidContract("FallbackDecision.reassessment")
+                }
+            case .ESCALATE_TO_CONTAINMENT:
+                guard selectedCandidateID == nil else {
+                    throw CanonicalJSONError.invalidContract("FallbackDecision.selectedCandidateID")
+                }
+            }
+            self.fallbackDecisionID = fallbackDecisionID
+            self.registryReference = registryReference
+            self.selectedCandidateID = selectedCandidateID
+            self.status = status
+            self.diagnosticReference = diagnosticReference
+            self.reassessment = reassessment
         }
         public init(jsonValue: JSONValue) throws {
-            let fields = try ContractFields(jsonValue, allowed: ["fallbackDecisionID", "registryReference", "selectedCandidateID", "status", "diagnosticReference"], required: ["fallbackDecisionID", "registryReference", "selectedCandidateID", "status", "diagnosticReference"])
-            self.fallbackDecisionID = try ContractFields.string(fields.require("fallbackDecisionID"))
-            self.registryReference = try ContractFields.string(fields.require("registryReference"))
-            self.selectedCandidateID = try ContractFields.string(fields.require("selectedCandidateID"))
-            self.status = try ContractFields.enumeration(StatusValue.self, fields.require("status"))
-            self.diagnosticReference = try DiagnosticReference(jsonValue: fields.require("diagnosticReference"))
+            let keys = ["fallbackDecisionID", "registryReference", "selectedCandidateID", "status", "diagnosticReference", "reassessment"]
+            let fields = try ContractFields(jsonValue, allowed: keys, required: keys)
+            let result = try fields.require("reassessment")
+            try self.init(fallbackDecisionID: ContractFields.string(fields.require("fallbackDecisionID")),
+                          registryReference: ContractFields.string(fields.require("registryReference")),
+                          selectedCandidateID: fields.nullableString("selectedCandidateID"),
+                          status: ContractFields.enumeration(StatusValue.self, fields.require("status")),
+                          diagnosticReference: DiagnosticReference(jsonValue: fields.require("diagnosticReference")),
+                          reassessment: result == .null ? nil : SystemStateClass(jsonValue: result))
         }
         public var jsonValue: JSONValue {
-            var members: [JSONMember] = []
-            members.append(JSONMember("fallbackDecisionID", .string(fallbackDecisionID)))
-            members.append(JSONMember("registryReference", .string(registryReference)))
-            members.append(JSONMember("selectedCandidateID", .string(selectedCandidateID)))
-            members.append(JSONMember("status", .string(status.rawValue)))
-            members.append(JSONMember("diagnosticReference", diagnosticReference.jsonValue))
-            return .object(members)
+            .object([
+                JSONMember("fallbackDecisionID", .string(fallbackDecisionID)),
+                JSONMember("registryReference", .string(registryReference)),
+                JSONMember("selectedCandidateID", selectedCandidateID.map(JSONValue.string) ?? .null),
+                JSONMember("status", .string(status.rawValue)),
+                JSONMember("diagnosticReference", diagnosticReference.jsonValue),
+                JSONMember("reassessment", reassessment?.jsonValue ?? .null)
+            ])
         }
     }
 }
@@ -1196,37 +1240,39 @@ public extension AeostaraContract {
         public enum StatusValue: String, Codable { case MAPPED = "MAPPED"; case AMBIGUOUS = "AMBIGUOUS"; case BLOCKED = "BLOCKED"; case FAILED = "FAILED" }
         public let mappingResultID: String
         public let status: StatusValue
-        public let projectedState: AshState
+        public let projectedState: AshState?
         public let dimensionBindings: [SemanticDimensionBinding ]
         public let ambiguities: [MappingAmbiguity ]
         public let diagnosticReferences: [DiagnosticReference ]
-        public init(mappingResultID: String, status: StatusValue, projectedState: AshState, dimensionBindings: [SemanticDimensionBinding ], ambiguities: [MappingAmbiguity ], diagnosticReferences: [DiagnosticReference ]) throws {
+        public init(mappingResultID: String, status: StatusValue, projectedState: AshState?, dimensionBindings: [SemanticDimensionBinding ], ambiguities: [MappingAmbiguity ], diagnosticReferences: [DiagnosticReference ]) throws {
             var members: [JSONMember] = []
             members.append(JSONMember("mappingResultID", .string(mappingResultID)))
             members.append(JSONMember("status", .string(status.rawValue)))
-            members.append(JSONMember("projectedState", projectedState.jsonValue))
+            if let projectedState { members.append(JSONMember("projectedState", projectedState.jsonValue)) }
             members.append(JSONMember("dimensionBindings", .array(dimensionBindings.map { value in value.jsonValue })))
             members.append(JSONMember("ambiguities", .array(ambiguities.map { value in value.jsonValue })))
             members.append(JSONMember("diagnosticReferences", .array(diagnosticReferences.map { value in value.jsonValue })))
             try self.init(jsonValue: .object(members))
         }
         public init(jsonValue: JSONValue) throws {
-            let fields = try ContractFields(jsonValue, allowed: ["mappingResultID", "status", "projectedState", "dimensionBindings", "ambiguities", "diagnosticReferences"], required: ["mappingResultID", "status", "projectedState", "dimensionBindings", "ambiguities", "diagnosticReferences"])
+            let fields = try ContractFields(jsonValue, allowed: ["mappingResultID", "status", "projectedState", "dimensionBindings", "ambiguities", "diagnosticReferences"], required: ["mappingResultID", "status", "dimensionBindings", "ambiguities", "diagnosticReferences"])
             self.mappingResultID = try ContractFields.string(fields.require("mappingResultID"))
             self.status = try ContractFields.enumeration(StatusValue.self, fields.require("status"))
-            self.projectedState = try AshState(jsonValue: fields.require("projectedState"))
+            self.projectedState = try fields.optional("projectedState").map { try AshState(jsonValue: $0) }
             self.dimensionBindings = try ContractFields.array(fields.require("dimensionBindings")).map { value in try SemanticDimensionBinding(jsonValue: value) }
-            do { let value = try fields.require("dimensionBindings"); guard try ContractFields.array(value).count >= 9 else { throw CanonicalJSONError.invalidContract("MappingResult.dimensionBindings") }; guard try ContractFields.array(value).count <= 9 else { throw CanonicalJSONError.invalidContract("MappingResult.dimensionBindings") } }
             self.ambiguities = try ContractFields.array(fields.require("ambiguities")).map { value in try MappingAmbiguity(jsonValue: value) }
-            do { let value = try fields.require("ambiguities"); guard try ContractFields.array(value).count >= 0 else { throw CanonicalJSONError.invalidContract("MappingResult.ambiguities") } }
             self.diagnosticReferences = try ContractFields.array(fields.require("diagnosticReferences")).map { value in try DiagnosticReference(jsonValue: value) }
-            do { let value = try fields.require("diagnosticReferences"); guard try ContractFields.array(value).count >= 1 else { throw CanonicalJSONError.invalidContract("MappingResult.diagnosticReferences") } }
+            guard dimensionBindings.map({ $0.dimensionID.rawValue }) == (0..<9).map({ "b" + String($0) }),
+                  !diagnosticReferences.isEmpty, (status == .MAPPED) == (projectedState != nil),
+                  status != .MAPPED || ambiguities.isEmpty, status != .AMBIGUOUS || !ambiguities.isEmpty else {
+                throw CanonicalJSONError.invalidContract("MappingResult.evidence")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
             members.append(JSONMember("mappingResultID", .string(mappingResultID)))
             members.append(JSONMember("status", .string(status.rawValue)))
-            members.append(JSONMember("projectedState", projectedState.jsonValue))
+            if let projectedState { members.append(JSONMember("projectedState", projectedState.jsonValue)) }
             members.append(JSONMember("dimensionBindings", .array(dimensionBindings.map { value in value.jsonValue })))
             members.append(JSONMember("ambiguities", .array(ambiguities.map { value in value.jsonValue })))
             members.append(JSONMember("diagnosticReferences", .array(diagnosticReferences.map { value in value.jsonValue })))
@@ -1427,6 +1473,10 @@ public extension AeostaraContract {
             self.stateReference = try ContractFields.string(fields.require("stateReference"))
             self.encoding = try ContractFields.string(fields.require("encoding"))
             self.diagnosticReference = try DiagnosticReference(jsonValue: fields.require("diagnosticReference"))
+            guard encoding == "F2^9-binary-vector",
+                  realmID == NativeAshBindingProvider.realmID(try ContractFields.signature(stateReference)) else {
+                throw CanonicalJSONError.invalidContract("RealmIdentity.realmID")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -1443,11 +1493,11 @@ public extension AeostaraContract {
     enum RecoveryCategory: String, CanonicalContract {
         public static let contractName = "RecoveryCategory"
         case NO_ACTION = "NO_ACTION"
-        case NORMALIZE_STATE = "NORMALIZE_STATE"
+        case TARGET_RESOLUTION_REQUIRED = "TARGET_RESOLUTION_REQUIRED"
         case APPLY_CORRECTION = "APPLY_CORRECTION"
         case FALLBACK_REQUIRED = "FALLBACK_REQUIRED"
-        case CONTAINMENT_REQUIRED = "CONTAINMENT_REQUIRED"
-        case ESCALATION_REQUIRED = "ESCALATION_REQUIRED"
+        case CONTAINMENT_ACTIVE = "CONTAINMENT_ACTIVE"
+        case EXTERNAL_ESCALATION_REQUIRED = "EXTERNAL_ESCALATION_REQUIRED"
         case TERMINAL_NO_RECOVERY = "TERMINAL_NO_RECOVERY"
         public init(jsonValue: JSONValue) throws { self = try ContractFields.enumeration(Self.self, jsonValue) }
         public var jsonValue: JSONValue { .string(rawValue) }
@@ -1495,7 +1545,7 @@ public extension AeostaraContract {
 public extension AeostaraContract {
     struct RecoveryPlan: CanonicalContract {
         public static let contractName = "RecoveryPlan"
-        public enum PlanDispositionValue: String, Codable { case NO_ACTION = "NO_ACTION"; case MUTATION_REQUIRED = "MUTATION_REQUIRED"; case ESCALATION_REQUIRED = "ESCALATION_REQUIRED"; case TERMINAL = "TERMINAL" }
+        public enum PlanDispositionValue: String, Codable { case NO_ACTION = "NO_ACTION"; case MUTATION_REQUIRED = "MUTATION_REQUIRED"; case ESCALATION_REQUIRED = "ESCALATION_REQUIRED"; case TERMINAL = "TERMINAL"; case TARGET_RESOLUTION_REQUIRED = "TARGET_RESOLUTION_REQUIRED" }
         public let recoveryPlanID: String
         public let planDisposition: PlanDispositionValue
         public let diagnosticReference: DiagnosticReference
@@ -1530,9 +1580,24 @@ public extension AeostaraContract {
             self.requiresPolicyGate = try ContractFields.boolean(fields.require("requiresPolicyGate"))
             self.requiresBackup = try ContractFields.boolean(fields.require("requiresBackup"))
             self.recoverySteps = try ContractFields.array(fields.require("recoverySteps")).map { value in try RecoveryStep(jsonValue: value) }
-            do { let value = try fields.require("recoverySteps"); guard try ContractFields.array(value).count >= 0 else { throw CanonicalJSONError.invalidContract("RecoveryPlan.recoverySteps") } }
             self.planHash = try ContractFields.string(fields.require("planHash"))
             self.createdAt = try ContractFields.string(fields.require("createdAt"))
+            guard recoveryCategory == NativeAshBindingProvider.category(for: stateClass) else {
+                throw CanonicalJSONError.invalidContract("RecoveryPlan.recoveryCategory")
+            }
+            let disposition: PlanDispositionValue?
+            switch stateClass {
+            case .STABLE: disposition = .NO_ACTION
+            case .UNSTABLE: disposition = .TARGET_RESOLUTION_REQUIRED
+            case .FAILED: disposition = .ESCALATION_REQUIRED
+            case .SAFE_HALT: disposition = .TERMINAL
+            case .CORRECTABLE, .DEGRADED, .CONTAINED: disposition = nil
+            }
+            if let disposition {
+                guard planDisposition == disposition, !requiresBackup, recoverySteps.isEmpty else {
+                    throw CanonicalJSONError.invalidContract("RecoveryPlan.nonmutatingDisposition")
+                }
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -1554,7 +1619,7 @@ public extension AeostaraContract {
 public extension AeostaraContract {
     struct RecoveryStep: CanonicalContract {
         public static let contractName = "RecoveryStep"
-        public enum StepTypeValue: String, Codable { case NORMALIZE_STATE = "NORMALIZE_STATE"; case APPLY_CORRECTION = "APPLY_CORRECTION"; case SELECT_FALLBACK = "SELECT_FALLBACK"; case ENTER_CONTAINMENT = "ENTER_CONTAINMENT"; case ENTER_SAFE_HALT = "ENTER_SAFE_HALT"; case ROLLBACK = "ROLLBACK"; case VERIFY = "VERIFY"; case ESCALATE = "ESCALATE" }
+        public enum StepTypeValue: String, Codable { case NORMALIZE_JSON = "NORMALIZE_JSON"; case APPLY_CORRECTION = "APPLY_CORRECTION"; case SELECT_FALLBACK = "SELECT_FALLBACK"; case ENTER_CONTAINMENT = "ENTER_CONTAINMENT"; case ENTER_SAFE_HALT = "ENTER_SAFE_HALT"; case ROLLBACK = "ROLLBACK"; case VERIFY = "VERIFY"; case ESCALATE = "ESCALATE" }
         public let stepID: String
         public let stepType: StepTypeValue
         public let description: String
@@ -1867,38 +1932,53 @@ public extension AeostaraContract {
 public extension AeostaraContract {
     struct StateValidityDiagnostic: CanonicalContract {
         public static let contractName = "StateValidityDiagnostic"
-        public enum AdmissibilityStatusValue: String, Codable { case VALID = "VALID"; case TRANSFORMATION_COMPATIBLE = "TRANSFORMATION_COMPATIBLE"; case TRANSFORMATION_INCOMPATIBLE = "TRANSFORMATION_INCOMPATIBLE"; case UNCLASSIFIED = "UNCLASSIFIED" }
-        public enum NormalizationStatusValue: String, Codable { case ALREADY_VALID = "ALREADY_VALID"; case NORMALIZABLE = "NORMALIZABLE"; case NOT_NORMALIZABLE = "NOT_NORMALIZABLE"; case BLOCKED = "BLOCKED" }
+        public typealias AdmissibilityStatusValue = AdmissibilityResult.StatusValue
+        public typealias InputStatusValue = AdmissibilityResult.InputStatusValue
         public let stateValidityDiagnosticID: String
         public let diagnosticEnvelope: DiagnosticEnvelope
         public let admissibilityStatus: AdmissibilityStatusValue
-        public let normalizationStatus: NormalizationStatusValue
-        public let recoverabilityRelevance: RecoveryCategory
-        public init(stateValidityDiagnosticID: String, diagnosticEnvelope: DiagnosticEnvelope, admissibilityStatus: AdmissibilityStatusValue, normalizationStatus: NormalizationStatusValue, recoverabilityRelevance: RecoveryCategory) throws {
-            var members: [JSONMember] = []
-            members.append(JSONMember("stateValidityDiagnosticID", .string(stateValidityDiagnosticID)))
-            members.append(JSONMember("diagnosticEnvelope", diagnosticEnvelope.jsonValue))
-            members.append(JSONMember("admissibilityStatus", .string(admissibilityStatus.rawValue)))
-            members.append(JSONMember("normalizationStatus", .string(normalizationStatus.rawValue)))
-            members.append(JSONMember("recoverabilityRelevance", recoverabilityRelevance.jsonValue))
-            try self.init(jsonValue: .object(members))
+        public let rawCandidateReference: String
+        public let inputStatus: InputStatusValue
+        public let stateReference: String?
+        public let orbitReference: String?
+
+        public init(stateValidityDiagnosticID: String, diagnosticEnvelope: DiagnosticEnvelope,
+                    admissibilityStatus: AdmissibilityStatusValue, rawCandidateReference: String,
+                    inputStatus: InputStatusValue, stateReference: String?, orbitReference: String?) throws {
+            try ContractFields.validateInput(admissibilityStatus, inputStatus, stateReference, orbitReference)
+            guard !rawCandidateReference.isEmpty else {
+                throw CanonicalJSONError.invalidContract("StateValidityDiagnostic.rawCandidateReference")
+            }
+            self.stateValidityDiagnosticID = stateValidityDiagnosticID
+            self.diagnosticEnvelope = diagnosticEnvelope
+            self.admissibilityStatus = admissibilityStatus
+            self.rawCandidateReference = rawCandidateReference
+            self.inputStatus = inputStatus
+            self.stateReference = stateReference
+            self.orbitReference = orbitReference
         }
         public init(jsonValue: JSONValue) throws {
-            let fields = try ContractFields(jsonValue, allowed: ["stateValidityDiagnosticID", "diagnosticEnvelope", "admissibilityStatus", "normalizationStatus", "recoverabilityRelevance"], required: ["stateValidityDiagnosticID", "diagnosticEnvelope", "admissibilityStatus", "normalizationStatus", "recoverabilityRelevance"])
-            self.stateValidityDiagnosticID = try ContractFields.string(fields.require("stateValidityDiagnosticID"))
-            self.diagnosticEnvelope = try DiagnosticEnvelope(jsonValue: fields.require("diagnosticEnvelope"))
-            self.admissibilityStatus = try ContractFields.enumeration(AdmissibilityStatusValue.self, fields.require("admissibilityStatus"))
-            self.normalizationStatus = try ContractFields.enumeration(NormalizationStatusValue.self, fields.require("normalizationStatus"))
-            self.recoverabilityRelevance = try RecoveryCategory(jsonValue: fields.require("recoverabilityRelevance"))
+            let keys = ["stateValidityDiagnosticID", "diagnosticEnvelope", "admissibilityStatus",
+                        "rawCandidateReference", "inputStatus", "stateReference", "orbitReference"]
+            let fields = try ContractFields(jsonValue, allowed: keys, required: keys)
+            try self.init(stateValidityDiagnosticID: ContractFields.string(fields.require("stateValidityDiagnosticID")),
+                          diagnosticEnvelope: DiagnosticEnvelope(jsonValue: fields.require("diagnosticEnvelope")),
+                          admissibilityStatus: ContractFields.enumeration(AdmissibilityStatusValue.self, fields.require("admissibilityStatus")),
+                          rawCandidateReference: ContractFields.string(fields.require("rawCandidateReference")),
+                          inputStatus: ContractFields.enumeration(InputStatusValue.self, fields.require("inputStatus")),
+                          stateReference: fields.nullableString("stateReference"),
+                          orbitReference: fields.nullableString("orbitReference"))
         }
         public var jsonValue: JSONValue {
-            var members: [JSONMember] = []
-            members.append(JSONMember("stateValidityDiagnosticID", .string(stateValidityDiagnosticID)))
-            members.append(JSONMember("diagnosticEnvelope", diagnosticEnvelope.jsonValue))
-            members.append(JSONMember("admissibilityStatus", .string(admissibilityStatus.rawValue)))
-            members.append(JSONMember("normalizationStatus", .string(normalizationStatus.rawValue)))
-            members.append(JSONMember("recoverabilityRelevance", recoverabilityRelevance.jsonValue))
-            return .object(members)
+            .object([
+                JSONMember("stateValidityDiagnosticID", .string(stateValidityDiagnosticID)),
+                JSONMember("diagnosticEnvelope", diagnosticEnvelope.jsonValue),
+                JSONMember("admissibilityStatus", .string(admissibilityStatus.rawValue)),
+                JSONMember("rawCandidateReference", .string(rawCandidateReference)),
+                JSONMember("inputStatus", .string(inputStatus.rawValue)),
+                JSONMember("stateReference", stateReference.map(JSONValue.string) ?? .null),
+                JSONMember("orbitReference", orbitReference.map(JSONValue.string) ?? .null)
+            ])
         }
     }
 }
@@ -1984,12 +2064,18 @@ public extension AeostaraContract {
             self.topologyID = try ContractFields.string(fields.require("topologyID"))
             self.rootState = try AshState(jsonValue: fields.require("rootState"))
             self.nodes = try ContractFields.array(fields.require("nodes")).map { value in try ContractFields.object(value) }
-            do { let value = try fields.require("nodes"); guard try ContractFields.array(value).count >= 1 else { throw CanonicalJSONError.invalidContract("TopologyPlan.nodes") } }
             self.edges = try ContractFields.array(fields.require("edges")).map { value in try ContractFields.object(value) }
-            do { let value = try fields.require("edges"); guard try ContractFields.array(value).count >= 1 else { throw CanonicalJSONError.invalidContract("TopologyPlan.edges") } }
             self.lineage = try ContractFields.object(fields.require("lineage"))
             self.diagnosticReferences = try ContractFields.array(fields.require("diagnosticReferences")).map { value in try DiagnosticReference(jsonValue: value) }
             do { let value = try fields.require("diagnosticReferences"); guard try ContractFields.array(value).count >= 1 else { throw CanonicalJSONError.invalidContract("TopologyPlan.diagnosticReferences") } }
+            guard let depthValue = lineage.member("depth"), let profile = lineage.member("profile")?.stringValue else {
+                throw CanonicalJSONError.invalidContract("TopologyPlan.lineage")
+            }
+            let depth = try ContractFields.integer(depthValue)
+            let expected = try NativeAshBindingProvider.topologyData(root: rootState, depth: depth, profile: profile)
+            guard topologyID == expected.id, nodes == expected.nodes, edges == expected.edges, lineage == expected.lineage else {
+                throw CanonicalJSONError.invalidContract("TopologyPlan.geometry")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -2027,6 +2113,10 @@ public extension AeostaraContract {
             do { let value = try fields.require("preconditions"); guard try ContractFields.array(value).count >= 1 else { throw CanonicalJSONError.invalidContract("TransitionDefinition.preconditions") } }
             self.diagnosticRules = try ContractFields.array(fields.require("diagnosticRules")).map { value in try RuleReference(jsonValue: value) }
             do { let value = try fields.require("diagnosticRules"); guard try ContractFields.array(value).count >= 1 else { throw CanonicalJSONError.invalidContract("TransitionDefinition.diagnosticRules") } }
+            let rank = try ContractFields.transitionRank(transitionID)
+            guard codewordReference == NativeAshBindingProvider.codewordID(rank) else {
+                throw CanonicalJSONError.invalidContract("TransitionDefinition.codewordReference")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -2063,6 +2153,11 @@ public extension AeostaraContract {
             self.inputState = try AshState(jsonValue: fields.require("inputState"))
             self.outputState = try AshState(jsonValue: fields.require("outputState"))
             self.diagnosticReference = try DiagnosticReference(jsonValue: fields.require("diagnosticReference"))
+            let rank = try ContractFields.transitionRank(transitionID)
+            let mask = NativeAshBindingProvider.canonicalCodewords[rank]
+            guard outputState.coordinates == (try NativeAshBindingProvider.xor(inputState.coordinates, mask)) else {
+                throw CanonicalJSONError.invalidContract("TransitionResult.outputState")
+            }
         }
         public var jsonValue: JSONValue {
             var members: [JSONMember] = []
@@ -2173,4 +2268,62 @@ private struct ContractFields {
     static func array(_ value: JSONValue) throws -> [JSONValue] { guard let v = value.arrayValues else { throw CanonicalJSONError.unexpectedType }; return v }
     static func object(_ value: JSONValue) throws -> JSONValue { guard value.objectMembers != nil else { throw CanonicalJSONError.unexpectedType }; return value }
     static func enumeration<T: RawRepresentable>(_ type: T.Type, _ value: JSONValue) throws -> T where T.RawValue == String { guard let v = T(rawValue: try string(value)) else { throw CanonicalJSONError.invalidContract("enum") }; return v }
+}
+
+private extension ContractFields {
+    func nullableString(_ key: String) throws -> String? {
+        let field = try require(key)
+        return field == .null ? nil : try Self.string(field)
+    }
+
+    // APS bits require integer tokens. The general JSON integer codec also admits exact decimals.
+    static func bits(_ value: JSONValue) throws -> [Int] {
+        let values = try array(value)
+        guard values.count == 9 else { throw CanonicalJSONError.invalidContract("nine coordinates required") }
+        return try values.map { bit in
+            switch bit {
+            case .number(.integer("0")): return 0
+            case .number(.integer("1")): return 1
+            default: throw CanonicalJSONError.invalidContract("binary integer required")
+            }
+        }
+    }
+
+    static func signature(_ text: String) throws -> [Int] {
+        guard text.utf8.count == 9, text.utf8.allSatisfy({ $0 == 48 || $0 == 49 }) else {
+            throw CanonicalJSONError.invalidContract("nine-bit signature required")
+        }
+        return text.utf8.map { Int($0 - 48) }
+    }
+
+    static func validateInput(_ status: AeostaraContract.AdmissibilityResult.StatusValue,
+                              _ inputStatus: AeostaraContract.AdmissibilityResult.InputStatusValue,
+                              _ state: String?, _ orbit: String?) throws {
+        switch status {
+        case .MALFORMED_INPUT:
+            guard inputStatus == .MALFORMED, state == nil, orbit == nil else {
+                throw CanonicalJSONError.invalidContract("malformed input cannot identify a state")
+            }
+        case .WELL_FORMED_REALM:
+            guard inputStatus == .WELL_FORMED, let state,
+                  orbit == NativeAshBindingProvider.orbitID(try signature(state)) else {
+                throw CanonicalJSONError.invalidContract("state or orbit mismatch")
+            }
+        }
+    }
+
+    static func isRealmID(_ value: String) -> Bool {
+        let suffix = value.suffix(3)
+        guard value.hasPrefix("APS-REALM-"), value.utf8.count == 13,
+              suffix.utf8.allSatisfy({ (48...57).contains($0) }), let index = Int(suffix) else { return false }
+        return index < 512
+    }
+
+    static func transitionRank(_ id: String) throws -> Int {
+        guard let rank = Int(id.suffix(2)), NativeAshBindingProvider.canonicalCodewords.indices.contains(rank),
+              id == NativeAshBindingProvider.transitionID(rank) else {
+            throw CanonicalJSONError.invalidContract("unknown APS transition")
+        }
+        return rank
+    }
 }

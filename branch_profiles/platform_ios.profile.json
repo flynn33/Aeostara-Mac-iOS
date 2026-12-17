@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "branch": "platform/ios",
-  "sdk_version": "0.1.0-rc.1",
+  "sdk_version": "0.1.0-rc.2",
   "required_files": [
     "README.md",
     "AGENTS.md",
@@ -20,7 +20,13 @@
     "Tools/SDK/build_sdk.py",
     "Tools/SDK/package_sdk.py",
     "Tools/SDK/artifact_inventory.py",
-    "Package.swift"
+    "Package.swift",
+    "SDK_VERSION",
+    "AEOSTARA_BASELINE_REFERENCE.md",
+    "Tools/SDK/generate_framework_project.py",
+    "Tools/SDK/release_configuration.py",
+    "aeostara-conformance-policy.json",
+    "platform/ios/PLATFORM_MANIFEST.json"
   ],
   "required_phrases": [
     {
@@ -29,11 +35,15 @@
     },
     {
       "file": "README.md",
-      "phrase": "774b981ef2267a41c1b1a59497b2b0746a86f32b"
+      "phrase": "22cf8e5d15f8738ac39abfed1b0337fd135dd12a"
     },
     {
       "file": "README.md",
-      "phrase": "e123f5d7fdbb381179971f721a3292c31eb1cbc2"
+      "phrase": "72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123"
+    },
+    {
+      "file": "README.md",
+      "phrase": "ASH-Model 1.1.0"
     }
   ],
   "required_globs": [

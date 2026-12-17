@@ -2,8 +2,8 @@ import Foundation
 
 public struct AshValidityEvidence {
     public let inputState: [Int]
-    public let admissibility: AeostaraContract.AdmissibilityResult.StatusValue
-    public let normalization: AeostaraContract.StateValidityDiagnostic.NormalizationStatusValue
+    public let assessment: AeostaraContract.StateAssessment
+    public let stateClass: AeostaraContract.SystemStateClass
     public let orbit: [[Int]]
     public let recognizedInOrbit: [[Int]]
     public let knownCorrection: SpecificCorrectionProof?
@@ -17,11 +17,35 @@ public struct SpecificCorrectionProof {
 }
 
 public final class NativeAshBindingProvider {
-    public static let canonicalCodewords: [[Int]] = [
-        "000000000", "000011110", "001100110", "001111000", "010101010", "010110100", "011001100", "011010010",
-        "100101100", "100110010", "101001010", "101010100", "110000110", "110011000", "111100000", "111111110"
-    ].map { $0.utf8.map { Int($0 - 48) } }
-    public static let authorityReference = "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2/specs/core/codeword-set.pseudo.md"
+    public static let codewordSetID = "ash-model-1.1.0-aps-2.0.0-dev.1"
+    public static let codewordSource = "specs/ash_baseline/canonical_codeword_set_binding.md"
+    static let generators = [480, 408, 340, 305]
+    private static let masks: [Int] = {
+        var words = [0]
+        for row in generators { words += words.map { $0 ^ row } }
+        return words.sorted()
+    }()
+    static func coordinates(_ index: Int) -> [Int] { (0..<9).map { (index >> (8 - $0)) & 1 } }
+    static func index(_ bits: [Int]) -> Int { bits.reduce(0) { ($0 << 1) | $1 } }
+    public static let canonicalCodewords = masks.map(coordinates)
+    private static let orbitIDs: [String] = {
+        let representatives = (0..<512).map { x in masks.reduce(x) { min($0, x ^ $1) } }
+        let ordered = Set(representatives).sorted()
+        return representatives.map { String(format: "APS-ORBIT-%02d", ordered.firstIndex(of: $0)!) }
+    }()
+    static func orbitID(_ bits: [Int]) -> String { orbitIDs[index(bits)] }
+    static func realmID(_ bits: [Int]) -> String { String(format: "APS-REALM-%03d", index(bits)) }
+    static func transitionID(_ rank: Int) -> String { String(format: "APS-TRANSITION-CW-%02d", rank) }
+    static func codewordID(_ rank: Int) -> String { String(format: "APS-CW-%02d", rank) }
+    static func stateHash(_ bits: [Int]) throws -> String {
+        try CanonicalJSON.hash(.array(bits.map { .number(.integer(String($0))) }))
+    }
+    /// A structural state may be any of the 512 realms, independent of application health.
+    public static func state(_ bits: [Int], sourceReference: String) throws -> AeostaraContract.AshState {
+        guard bits.count == 9, bits.allSatisfy({ $0 == 0 || $0 == 1 }) else { throw SemanticInputFault.malformedEvidence }
+        return try .init(stateID: realmID(bits), coordinates: bits, sourceReference: sourceReference, canonicalHash: stateHash(bits))
+    }
+    public static let authorityReference = "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123/specs/core/codeword-set.pseudo.md"
     public static func source(for rule: String) throws -> String {
         let path: String
         switch rule {
@@ -31,11 +55,11 @@ public final class NativeAshBindingProvider {
         case "ASH-ADMISSIBILITY-CLASSIFICATION-001": path = "core/state-admissibility.pseudo.md"
         case "ASH-CLASSIFICATION-MAPPING-001": path = "core/system-state-classification.pseudo.md"
         case "ASH-RECOVERY-ACTION-001": path = "core/recoverability-semantics.pseudo.md"
-        case "ASH-FALLBACK-SELECTION-001": path = "registries/fallback-policy-registry.md"
+        case "ASH-FALLBACK-SELECTION-001": path = "algorithms/recovery-fallback-semantics.pseudo.md"
         case "ASH-CONTAINMENT-TRIGGER-001", "ASH-HALT-TRIGGER-001": path = "algorithms/containment-safe-failure-semantics.pseudo.md"
         default: throw SemanticInputFault.malformedEvidence
         }
-        return "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2/specs/" + path
+        return "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123/specs/" + path
     }
     public let context: SemanticContext
     public let operations: AshOperationContext?
@@ -56,59 +80,64 @@ public final class NativeAshBindingProvider {
         if !issuedDiagnosticChains.contains(where:{$0 == immutable}) { issuedDiagnosticChains.append(immutable) }
     }
     public static func xor(_ state: [Int], _ codeword: [Int]) throws -> [Int] {
-        guard state.count == 9, codeword.count == 9, (state + codeword).allSatisfy({ $0 == 0 || $0 == 1 }) else { throw SemanticInputFault.malformedEvidence }
+        guard state.count == 9, state.allSatisfy({ $0 == 0 || $0 == 1 }), canonicalCodewords.contains(codeword)
+        else { throw SemanticInputFault.malformedEvidence }
         return zip(state, codeword).map { $0 ^ $1 }
     }
     public func orbit(of coordinates: [Int]) throws -> [[Int]] { try Self.canonicalCodewords.map { try Self.xor(coordinates, $0) }.sorted { $0.lexicographicallyPrecedes($1) } }
-    public func diagnose(_ coordinates: [Int], eligibleTargets: [[Int]]) throws -> AshValidityEvidence {
+    public func diagnose(_ coordinates: [Int], eligibleTargets: [[Int]],
+                         runtime: AeostaraContract.RuntimeMode = .NORMAL) throws -> AshValidityEvidence {
         let orbit = try self.orbit(of: coordinates)
-        let known = context.knownValidStates.recognizedStates.map(\.coordinates)
-        let reachable = known.filter { orbit.contains($0) }
-        let status: AeostaraContract.AdmissibilityResult.StatusValue = known.contains(coordinates) ? .VALID : (reachable.isEmpty ? .TRANSFORMATION_INCOMPATIBLE : .TRANSFORMATION_COMPATIBLE)
-        let normalization: AeostaraContract.StateValidityDiagnostic.NormalizationStatusValue = status == .VALID ? .ALREADY_VALID : (status == .TRANSFORMATION_COMPATIBLE ? .NORMALIZABLE : .NOT_NORMALIZABLE)
+        let assessment = try Self.assess(candidate: .string(Self.signature(coordinates)),
+                                         context: context.operationalContext, runtime: runtime)
+        guard let stateClass = assessment.stateClass else { throw SemanticInputFault.missingEvidence }
         var proof: SpecificCorrectionProof?
-        for definition in context.transitions.definitions.sorted(by: { $0.transitionID.utf8.lexicographicallyPrecedes($1.transitionID.utf8) }) {
-            guard definition.codewordReference.hasPrefix("ASH-CANONICAL-C/") else { throw SemanticInputFault.malformedEvidence }
-            let text = String(definition.codewordReference.dropFirst("ASH-CANONICAL-C/".count))
-            guard let codeword = Self.canonicalCodewords.first(where: { $0.map(String.init).joined() == text }) else { throw SemanticInputFault.malformedEvidence }
-            let target = try Self.xor(coordinates, codeword)
-            guard reachable.contains(target), eligibleTargets.contains(target) else { continue }
-            var applicable = true
-            for condition in definition.preconditions where applicable { applicable = try context.predicates.evaluate(condition, observed: coordinates, target: target) }
-            if applicable { proof = SpecificCorrectionProof(transitionID: definition.transitionID, inputState: coordinates, codeword: codeword, targetState: target); break }
+        if let selected = assessment.selectedTarget, let target = Self.bits(selected),
+           let delta = assessment.delta, let codeword = Self.bits(delta),
+           let rank = Self.canonicalCodewords.firstIndex(of: codeword) {
+            let id = Self.transitionID(rank)
+            // A unique mathematical target never bypasses any additional application predicate.
+            if let definition = context.transitions.definitions.first(where: { $0.transitionID == id }) {
+                for condition in definition.preconditions {
+                    guard try context.predicates.evaluate(condition, observed: coordinates, target: target)
+                    else { throw SemanticInputFault.missingEvidence }
+                }
+            }
+            proof = SpecificCorrectionProof(transitionID: id, inputState: coordinates, codeword: codeword, targetState: target)
         }
-        let fallback = try eligibleFallbacks(for: coordinates, eligibleTargets: eligibleTargets)
-        return AshValidityEvidence(inputState: coordinates, admissibility: status, normalization: normalization, orbit: orbit,
-                                   recognizedInOrbit: reachable, knownCorrection: proof, fallbackAvailable: !fallback.isEmpty)
+        let known = context.knownValidStates.recognizedStates.map(\.coordinates)
+        let fallback = stateClass == .DEGRADED ? try eligibleFallbacks(for: coordinates, eligibleTargets: eligibleTargets) : []
+        return AshValidityEvidence(inputState: coordinates, assessment: assessment, stateClass: stateClass, orbit: orbit,
+                                   recognizedInOrbit: known.filter(orbit.contains), knownCorrection: proof,
+                                   fallbackAvailable: !fallback.isEmpty)
     }
-    func diagnosticEvidence(_ value: AshValidityEvidence,state: AeostaraContract.AshState) -> JSONValue {
-        let compatibility = value.admissibility == .TRANSFORMATION_INCOMPATIBLE ? "INCOMPATIBLE" : (value.admissibility == .UNCLASSIFIED ? "UNKNOWN" : "COMPATIBLE")
-        let relevance = value.normalization == .ALREADY_VALID ? "NO_RECOVERY_NEEDED" : (value.normalization == .NORMALIZABLE ? "RECOVERY_APPLICABLE" : (value.normalization == .NOT_NORMALIZABLE ? "NOT_RECOVERABLE" : "CONTAINMENT_NEEDED"))
-        let notes = ["Admissibility computed against explicit recognized-state context",value.knownCorrection == nil ? "No registered applicable correction path is known" : "Registered preconditions establish a specific correction path"]
-        let orbit = JSONValue.object([JSONMember("states",.array(value.orbit.map{.array($0.map{.number(.integer(String($0)))})})),JSONMember("size",.number(.integer(String(value.orbit.count)))),JSONMember("recognized_states",.array(value.recognizedInOrbit.map{.array($0.map{.number(.integer(String($0)))})}))])
-        let proof = value.knownCorrection.map { proof in JSONValue.object([JSONMember("transition_id",.string(proof.transitionID)),JSONMember("codeword",.array(proof.codeword.map{.number(.integer(String($0)))})),JSONMember("target",.array(proof.targetState.map{.number(.integer(String($0)))}))]) } ?? .null
-        return .object([JSONMember("state",state.jsonValue),JSONMember("input_state",.array(state.coordinates.map{.number(.integer(String($0)))})),JSONMember("admissibility_status",.string(value.admissibility.rawValue)),JSONMember("transformation_compatibility",.string(compatibility)),JSONMember("normalization_status",.string(value.normalization.rawValue)),JSONMember("recoverability_relevance",.string(relevance)),JSONMember("is_valid",.bool(value.admissibility == .VALID && value.normalization == .ALREADY_VALID)),JSONMember("orbit_info",orbit),JSONMember("known_correction",proof),JSONMember("fallback_available",.bool(value.fallbackAvailable)),JSONMember("rule_ids",.array([.string("ASH-STATE-VALIDITY-001"),.string("ASH-ADMISSIBILITY-CLASSIFICATION-001")])),JSONMember("notes",.array(notes.map(JSONValue.string)))])
+
+    func diagnosticEvidence(_ value: AshValidityEvidence, state: AeostaraContract.AshState) -> JSONValue {
+        .object([JSONMember("state", state.jsonValue), JSONMember("assessment", value.assessment.jsonValue),
+                 JSONMember("context_digest", .string(context.operationalContext.digest)),
+                 JSONMember("codeword_set", .string(Self.codewordSetID)), JSONMember("fallback_available", .bool(value.fallbackAvailable))])
     }
-    public func classify(_ diagnostic: AshValidityEvidence) -> AeostaraContract.SystemStateClass {
-        if diagnostic.admissibility == .VALID && diagnostic.normalization == .ALREADY_VALID { return .STABLE }
-        if diagnostic.admissibility == .TRANSFORMATION_COMPATIBLE && diagnostic.normalization == .NORMALIZABLE { return diagnostic.knownCorrection == nil ? .UNSTABLE : .CORRECTABLE }
-        if diagnostic.admissibility == .TRANSFORMATION_INCOMPATIBLE { return diagnostic.fallbackAvailable ? .DEGRADED : .FAILED }
-        return .DEGRADED
-    }
+
+    public func classify(_ diagnostic: AshValidityEvidence) -> AeostaraContract.SystemStateClass { diagnostic.stateClass }
+
     public func recoveryCategory(for stateClass: AeostaraContract.SystemStateClass) -> AeostaraContract.RecoveryCategory {
+        Self.category(for: stateClass)
+    }
+    static func category(for stateClass: AeostaraContract.SystemStateClass) -> AeostaraContract.RecoveryCategory {
         switch stateClass {
         case .STABLE: return .NO_ACTION
-        case .UNSTABLE: return .NORMALIZE_STATE
+        case .UNSTABLE: return .TARGET_RESOLUTION_REQUIRED
         case .CORRECTABLE: return .APPLY_CORRECTION
         case .DEGRADED: return .FALLBACK_REQUIRED
-        case .CONTAINED: return .CONTAINMENT_REQUIRED
-        case .FAILED: return .ESCALATION_REQUIRED
+        case .CONTAINED: return .CONTAINMENT_ACTIVE
+        case .FAILED: return .EXTERNAL_ESCALATION_REQUIRED
         case .SAFE_HALT: return .TERMINAL_NO_RECOVERY
         }
     }
     public func eligibleFallbacks(for coordinates: [Int], eligibleTargets: [[Int]]) throws -> [(FallbackPolicy, AeostaraContract.AshState)] {
         var results: [(FallbackPolicy, AeostaraContract.AshState)] = []
-        for policy in context.fallbackPolicies.entries {
+        // APS revalidates the first ordered candidate. Failure escalates without selecting a lower priority row.
+        for policy in context.fallbackPolicies.entries.prefix(1) {
             guard let target = context.knownValidStates.recognizedStates.first(where: { $0.stateID.utf8.elementsEqual(policy.candidateStateReference.utf8) }), eligibleTargets.contains(target.coordinates) else { continue }
             var matches = true
             for predicate in policy.applicabilityConditions where matches { matches = try context.predicates.evaluate(predicate, observed: coordinates, target: target.coordinates) }
@@ -120,12 +149,11 @@ public final class NativeAshBindingProvider {
     }
     public func canonicalCodewordSet() throws -> AeostaraContract.CanonicalCodewordSet {
         let array = JSONValue.array(Self.canonicalCodewords.map { .array($0.map { .number(.integer(String($0))) }) })
-        return try AeostaraContract.CanonicalCodewordSet(codewordSetID: "ASH-CANONICAL-C", codewords: Self.canonicalCodewords, sourceReference: Self.authorityReference, canonicalHash: CanonicalJSON.hash(array))
+        return try AeostaraContract.CanonicalCodewordSet(codewordSetID: Self.codewordSetID, codewords: Self.canonicalCodewords, sourceReference: Self.codewordSource, canonicalHash: CanonicalJSON.hash(array))
     }
     public func resolveRealmIdentity(state: AeostaraContract.AshState, diagnostic: AeostaraContract.DiagnosticReference) throws -> AeostaraContract.RealmIdentity {
-        guard context.knownValidStates.recognizedStates.contains(where: { $0.coordinates == state.coordinates }) else { throw SemanticInputFault.malformedEvidence }
         _ = try diagnosticRegistry().resolve(diagnostic)
-        let encoding = "ASH9:" + state.coordinates.map(String.init).joined()
-        return try AeostaraContract.RealmIdentity(realmID: encoding, stateReference: state.stateID, encoding: encoding, diagnosticReference: diagnostic)
+        return try AeostaraContract.RealmIdentity(realmID: state.stateID, stateReference: Self.signature(state.coordinates),
+                                                  encoding: "F2^9-binary-vector", diagnosticReference: diagnostic)
     }
 }

@@ -129,8 +129,11 @@ public struct FallbackPolicy {
     public let sourceReferences: [String]
     public init(policyID: String, applicabilityConditions: [String], candidateStateReference: String, orderingRank: Int,
                 validationRequirements: [String], escalationOnFailure: Escalation, sourceReferences: [String]) throws {
-        guard policyID.range(of: "^FALLBACK-[A-Z]+-[0-9]{3}$", options: .regularExpression) != nil,
-              !applicabilityConditions.isEmpty, !validationRequirements.isEmpty, !sourceReferences.isEmpty else { throw CanonicalJSONError.invalidContract("fallback policy") }
+        guard ["FALLBACK-STATE-001", "FALLBACK-STATE-002"].contains(policyID), orderingRank >= 0,
+              escalationOnFailure == .ESCALATE_TO_CONTAINMENT,
+              !applicabilityConditions.isEmpty, !validationRequirements.isEmpty, !sourceReferences.isEmpty,
+              sourceReferences.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        else { throw CanonicalJSONError.invalidContract("fallback policy") }
         self.policyID = policyID; self.applicabilityConditions = applicabilityConditions; self.candidateStateReference = candidateStateReference
         self.orderingRank = orderingRank; self.validationRequirements = validationRequirements; self.escalationOnFailure = escalationOnFailure; self.sourceReferences = sourceReferences
     }
@@ -138,12 +141,19 @@ public struct FallbackPolicy {
 public struct FallbackPolicyRegistry {
     public let entries: [FallbackPolicy]
     public init(_ entries: [FallbackPolicy]) throws {
-        guard Set(entries.map { Data($0.policyID.utf8) }).count == entries.count else { throw CanonicalJSONError.invalidContract("fallback registry") }
-        self.entries = entries.sorted { $0.orderingRank == $1.orderingRank ? $0.policyID.utf8.lexicographicallyPrecedes($1.policyID.utf8) : $0.orderingRank < $1.orderingRank }
+        guard Set(entries.map(\.policyID)).count <= 1,
+              Set(entries.map(\.candidateStateReference)).count == entries.count else {
+            throw CanonicalJSONError.invalidContract("fallback registry")
+        }
+        self.entries = entries.sorted {
+            if $0.orderingRank == $1.orderingRank { return $0.candidateStateReference < $1.candidateStateReference }
+            return $0.policyID == "FALLBACK-STATE-002" ? $0.orderingRank > $1.orderingRank : $0.orderingRank < $1.orderingRank
+        }
     }
 }
 
 public struct SemanticContext {
+    public let operationalContext: AeostaraContract.OperationalContext
     public let applicationScopeID: String
     public let projectionSpec: AeostaraContract.SemanticProjectionSpec
     public let intentConstraints: IntentConstraintSet
@@ -156,7 +166,8 @@ public struct SemanticContext {
     public init(applicationScopeID: String, projectionSpec: AeostaraContract.SemanticProjectionSpec,
                 intentConstraints: IntentConstraintSet, knownValidStates: KnownValidStateContext,
                 mappingRules: MappingRuleRegistry, transitions: TransitionRegistry,
-                predicates: PredicateRuleRegistry, fallbackPolicies: FallbackPolicyRegistry, inputDiagnosticChains: [AeostaraContract.DiagnosticChain] = []) throws {
+                predicates: PredicateRuleRegistry, fallbackPolicies: FallbackPolicyRegistry, inputDiagnosticChains: [AeostaraContract.DiagnosticChain] = [],
+                preferredState: [Int]? = nil) throws {
         guard applicationScopeID == knownValidStates.applicationScopeID, applicationScopeID == intentConstraints.applicationScopeID,
               projectionSpec.dimensions.map({ $0.dimensionID.rawValue }) == (0..<9).map({ "b\($0)" }) else { throw CanonicalJSONError.invalidContract("semantic scope/dimensions") }
         var roots = Set<Data>()
@@ -169,6 +180,20 @@ public struct SemanticContext {
                 for rule in envelope.ruleReferences { guard try NativeAshBindingProvider.source(for:rule.ruleID) == rule.sourceReference else { throw SemanticInputFault.malformedEvidence } }
             }
         }
+        guard preferredState == nil || knownValidStates.recognizedStates.contains(where: { $0.coordinates == preferredState })
+        else { throw SemanticInputFault.malformedEvidence }
+        let candidates = try fallbackPolicies.entries.map { policy -> JSONValue in
+            guard let state = knownValidStates.recognizedStates.first(where: { $0.stateID == policy.candidateStateReference })
+            else { throw SemanticInputFault.missingEvidence }
+            let order = policy.policyID == "FALLBACK-STATE-001" ? "configured_rank" : "verification_sequence"
+            return .object([JSONMember("state", .string(NativeAshBindingProvider.signature(state.coordinates))),
+                            JSONMember("evidence", .string(try CanonicalJSON.text(.array(policy.sourceReferences.map(JSONValue.string))))),
+                            JSONMember(order, .number(.integer(String(policy.orderingRank))))])
+        }
+        operationalContext = try .init(contextID: applicationScopeID,
+            allowedStableStates: knownValidStates.recognizedStates.map { NativeAshBindingProvider.signature($0.coordinates) },
+            preferredState: preferredState.map(NativeAshBindingProvider.signature),
+            fallbackPolicyID: fallbackPolicies.entries.first?.policyID ?? "FALLBACK-STATE-999", candidates: candidates)
         self.inputDiagnosticChains = inputDiagnosticChains
         for binding in projectionSpec.dimensions { try Self.validate(reference:binding.diagnosticReference,in:inputDiagnosticChains) }
         self.applicationScopeID = applicationScopeID; self.projectionSpec = projectionSpec; self.intentConstraints = intentConstraints
@@ -280,7 +305,7 @@ public final class NativeSemanticProjector: AeostaraContract.ISemanticProjector 
             guard distinct.count == 1 else { throw SemanticInputFault.ambiguousMapping(distinct) }; coordinates.append(distinct[0])
         }
         let hash = try CanonicalJSON.hash(.array(coordinates.map { .number(.integer(String($0))) }))
-        let state = try AeostaraContract.AshState(stateID: "state-" + hash, coordinates: coordinates, sourceReference: projectionSpec.projectionSpecID, canonicalHash: hash)
+        let state = try AeostaraContract.AshState(stateID: NativeAshBindingProvider.realmID(coordinates), coordinates: coordinates, sourceReference: projectionSpec.projectionSpecID, canonicalHash: hash)
         return try AeostaraContract.MappingResult(mappingResultID: "mapping-" + hash, status: .MAPPED, projectedState: state,
                                                   dimensionBindings: projectionSpec.dimensions, ambiguities: [], diagnosticReferences: [diagnostic])
     }

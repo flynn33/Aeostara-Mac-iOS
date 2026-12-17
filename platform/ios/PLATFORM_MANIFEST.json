@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "platform": "ios",
   "displayName": "Aeostara iOS SDK",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "stage": "release-candidate",
   "qualificationRecord": "coordinated SDK release manifest and guide",
   "minimumTarget": "iOS 16.0",
@@ -22,8 +22,9 @@
   "developmentDiagnosticsShipping": false,
   "thirdPartyRuntimeDependencies": [],
   "authority": {
-    "base": "774b981ef2267a41c1b1a59497b2b0746a86f32b",
-    "ash": "e123f5d7fdbb381179971f721a3292c31eb1cbc2"
+    "base": "22cf8e5d15f8738ac39abfed1b0337fd135dd12a",
+    "ash": "72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
+    "ashModelVersion": "1.1.0"
   },
   "frameworkProject": "SDK/AeostaraSDK.xcodeproj",
   "buildTools": "Tools/SDK",

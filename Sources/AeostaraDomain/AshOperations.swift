@@ -3,8 +3,11 @@ import Foundation
 public struct NativeTopologyRequest {
     public let depth: Int
     public let seedToken: String
-    public init(depth: Int, seedToken: String) throws {
-        guard (0...8).contains(depth), !seedToken.isEmpty else { throw SemanticInputFault.malformedEvidence };self.depth = depth;self.seedToken = seedToken
+    public enum Profile: String { case structural = "aps-structural-2.0", model = "ash-model-1.1.0" }
+    public let profile: Profile
+    public init(depth: Int, seedToken: String, profile: Profile = .structural) throws {
+        self.profile = profile
+        guard (0...6).contains(depth), !seedToken.isEmpty else { throw SemanticInputFault.malformedEvidence };self.depth = depth;self.seedToken = seedToken
     }
 }
 public struct NativeAxiomSubject {
@@ -106,7 +109,7 @@ extension NativeAshBindingProvider: AeostaraContract.IAshBindingProvider {
         if recognized { guard context.knownValidStates.recognizedStates.contains(where:{$0.coordinates == state.coordinates}) else { throw SemanticInputFault.malformedEvidence } }
     }
     private func ledger(_ state: AeostaraContract.AshState, operation: String, evidence: JSONValue = .object([])) throws -> SemanticLedger {
-        let identity = try CanonicalJSON.hash(.object([JSONMember("operation",.string(operation)),JSONMember("state",state.jsonValue),JSONMember("knownValidContext",.string(context.knownValidStates.contextHash)),JSONMember("evidence",evidence)]))
+        let identity = try CanonicalJSON.hash(.object([JSONMember("operation",.string(operation)),JSONMember("state",state.jsonValue),JSONMember("knownValidContext",.string(context.operationalContext.digest)),JSONMember("evidence",evidence)]))
         return try SemanticLedger(identity:"ash-"+operation+"-"+identity,time:"1970-01-01T00:00:00Z")
     }
     private func fault(_ state: AeostaraContract.AshState, _ error: Error) throws -> LifecycleFailure {
@@ -114,35 +117,46 @@ extension NativeAshBindingProvider: AeostaraContract.IAshBindingProvider {
         return try ledger(state,operation:"failure-"+code.rawValue).failure(code)
     }
     public func evaluateAdmissibility(state: AeostaraContract.AshState) throws -> AeostaraContract.AdmissibilityResult {
-        do { try validate(state);let evidence = try diagnose(state.coordinates,eligibleTargets:context.knownValidStates.recognizedStates.map(\.coordinates)), chain = try ledger(state,operation:"admissibility",evidence:diagnosticEvidence(evidence,state:state))
-            let reference = try chain.append(kind:.STATE_VALIDITY,event:.DIAGNOSE,message:"Computed canonical orbit admissibility",rule:"ASH-ADMISSIBILITY-CLASSIFICATION-001")
+        do {
+            try validate(state)
+            let chain = try ledger(state, operation: "admissibility")
+            let reference = try chain.append(kind: .STATE_VALIDITY, event: .DIAGNOSE, message: "Verified structural realm and orbit", rule: "ASH-ADMISSIBILITY-CLASSIFICATION-001")
             try retain(chain)
-            return try .init(resultID:"admissibility-"+state.canonicalHash,stateReference:state.stateID,status:evidence.admissibility,orbitReference:CanonicalJSON.hash(.array(evidence.orbit.map { .array($0.map { .number(.integer(String($0))) }) })),diagnosticReference:reference)
-        } catch { throw try fault(state,error) }
+            return try .init(resultID: "admissibility-" + state.canonicalHash, stateReference: Self.signature(state.coordinates),
+                             status: .WELL_FORMED_REALM, orbitReference: Self.orbitID(state.coordinates),
+                             diagnosticReference: reference, inputStatus: .WELL_FORMED)
+        } catch { throw try fault(state, error) }
     }
+
+    static func structuralDiagnostic(state: AeostaraContract.AshState, envelope: AeostaraContract.DiagnosticEnvelope)
+        throws -> AeostaraContract.StateValidityDiagnostic {
+        try .init(stateValidityDiagnosticID: "diagnosis-" + state.canonicalHash, diagnosticEnvelope: envelope,
+                  admissibilityStatus: .WELL_FORMED_REALM, rawCandidateReference: state.stateID, inputStatus: .WELL_FORMED,
+                  stateReference: signature(state.coordinates), orbitReference: orbitID(state.coordinates))
+    }
+
     public func diagnoseState(state: AeostaraContract.AshState) throws -> AeostaraContract.StateValidityDiagnostic {
-        do { try validate(state);let evidence = try diagnose(state.coordinates,eligibleTargets:context.knownValidStates.recognizedStates.map(\.coordinates)), chain = try ledger(state,operation:"diagnosis",evidence:diagnosticEvidence(evidence,state:state))
-            _ = try chain.append(kind:.STATE_VALIDITY,event:.DIAGNOSE,message:"Canonical state diagnosis with actual registered correction evidence",rule:"ASH-STATE-VALIDITY-001",evidence:diagnosticEvidence(evidence,state:state))
+        do {
+            try validate(state)
+            let evidence = JSONValue.object([JSONMember("state", state.jsonValue),
+                                             JSONMember("context_digest", .string(context.operationalContext.digest))])
+            let chain = try ledger(state, operation: "diagnosis", evidence: evidence)
+            _ = try chain.append(kind: .STATE_VALIDITY, event: .DIAGNOSE, message: "Preserved structural state for assessment",
+                                 rule: "ASH-STATE-VALIDITY-001", evidence: evidence)
             try retain(chain)
-            return try .init(stateValidityDiagnosticID:"diagnosis-"+state.canonicalHash,diagnosticEnvelope:chain.diagnostics.last!,admissibilityStatus:.init(rawValue:evidence.admissibility.rawValue)!,normalizationStatus:evidence.normalization,recoverabilityRelevance:recoveryCategory(for:classify(evidence)))
-        } catch { throw try fault(state,error) }
+            return try Self.structuralDiagnostic(state: state, envelope: chain.diagnostics.last!)
+        } catch { throw try fault(state, error) }
     }
     public func classifyState(diagnostic: AeostaraContract.StateValidityDiagnostic) throws -> AeostaraContract.SystemStateClass {
         let envelope = diagnostic.diagnosticEnvelope
         let reference = try AeostaraContract.DiagnosticReference(diagnosticID:envelope.diagnosticID,chainRootReference:envelope.chainRootReference,diagnosticKind:.init(rawValue:envelope.diagnosticKind.rawValue)!,ruleReferences:envelope.ruleReferences)
         do {
             guard try diagnosticRegistry().resolve(reference) == envelope, envelope.diagnosticKind == .STATE_VALIDITY,
-                  envelope.evidence.member("admissibility_status")?.stringValue == diagnostic.admissibilityStatus.rawValue,
-                  envelope.evidence.member("normalization_status")?.stringValue == diagnostic.normalizationStatus.rawValue else { throw SemanticInputFault.malformedEvidence }
-            if diagnostic.admissibilityStatus == .UNCLASSIFIED { return .DEGRADED }
-            guard let json = envelope.evidence.member("state") else { throw SemanticInputFault.missingEvidence }
-            let state = try AeostaraContract.AshState(jsonValue:json)
-            try validate(state)
-            let evidence = try diagnose(state.coordinates,eligibleTargets:context.knownValidStates.recognizedStates.map(\.coordinates))
-            let result = classify(evidence)
-            guard diagnostic.admissibilityStatus.rawValue == evidence.admissibility.rawValue,diagnostic.normalizationStatus == evidence.normalization,
-                  diagnostic.recoverabilityRelevance == recoveryCategory(for:result),envelope.evidence == diagnosticEvidence(evidence,state:state) else { throw SemanticInputFault.malformedEvidence }
-            return result
+                  envelope.evidence.member("context_digest") == .string(context.operationalContext.digest),
+                  let json = envelope.evidence.member("state") else { throw SemanticInputFault.malformedEvidence }
+            let state = try AeostaraContract.AshState(jsonValue: json)
+            guard try diagnostic == Self.structuralDiagnostic(state: state, envelope: envelope) else { throw SemanticInputFault.malformedEvidence }
+            return try diagnose(state.coordinates, eligibleTargets: context.knownValidStates.recognizedStates.map(\.coordinates)).stateClass
         } catch {
             let chain = try SemanticLedger(identity:"ash-classification-"+CanonicalJSON.hash(diagnostic.jsonValue),time:"1970-01-01T00:00:00Z")
             throw try chain.failure((error as? SemanticInputFault) == .missingEvidence ? .missingEvidence : .malformedContract)
@@ -151,27 +165,27 @@ extension NativeAshBindingProvider: AeostaraContract.IAshBindingProvider {
     public func applyCodewordTransformation(transformation: AeostaraContract.CodewordTransformation) throws -> AeostaraContract.TransitionResult {
         do {
             _ = try diagnosticRegistry().resolve(transformation.diagnosticReference)
-            try validate(transformation.inputState,recognized:true);try validate(transformation.outputState)
-            guard Self.canonicalCodewords.contains(transformation.codeword), try Self.xor(transformation.inputState.coordinates,transformation.codeword) == transformation.outputState.coordinates else { throw SemanticInputFault.malformedEvidence }
+            try validate(transformation.inputState);try validate(transformation.outputState)
+            guard let rank = Self.canonicalCodewords.firstIndex(of: transformation.codeword), try Self.xor(transformation.inputState.coordinates,transformation.codeword) == transformation.outputState.coordinates else { throw SemanticInputFault.malformedEvidence }
             let chain = try ledger(transformation.inputState,operation:"transformation",evidence:transformation.jsonValue), reference = try chain.append(kind:.STATE_VALIDITY,event:.RESULT,message:"Applied full-nine-coordinate canonical XOR",rule:"ASH-CODEWORD-STRUCTURE-001")
             try retain(chain)
-            return try .init(resultID:"transition-"+transformation.transformationID,transitionID:transformation.transformationID,inputState:transformation.inputState,outputState:transformation.outputState,diagnosticReference:reference)
+            return try .init(resultID:"transition-"+transformation.transformationID,transitionID:Self.transitionID(rank),inputState:transformation.inputState,outputState:transformation.outputState,diagnosticReference:reference)
         } catch { throw try fault(transformation.inputState,error) }
     }
     public func resolveRealmIdentity(state: AeostaraContract.AshState) throws -> AeostaraContract.RealmIdentity {
-        do { try validate(state,recognized:true);let chain = try ledger(state,operation:"realm");try retain(chain);return try resolveRealmIdentity(state:state,diagnostic:chain.reference()) } catch { throw try fault(state,error) }
+        do { try validate(state);let chain = try ledger(state,operation:"realm");try retain(chain);return try resolveRealmIdentity(state:state,diagnostic:chain.reference()) } catch { throw try fault(state,error) }
     }
     public func resolveTransition(state: AeostaraContract.AshState, definition: AeostaraContract.TransitionDefinition) throws -> AeostaraContract.TransitionResult {
         do {
-            try validate(state,recognized:true)
-            guard let entry = context.transitions.definitions.first(where:{$0.transitionID.utf8.elementsEqual(definition.transitionID.utf8)}),
-                  try ContractCoding.canonicalEncode(entry) == ContractCoding.canonicalEncode(definition), definition.codewordReference.hasPrefix("ASH-CANONICAL-C/") else { throw SemanticInputFault.missingEvidence }
-            let token = String(definition.codewordReference.dropFirst("ASH-CANONICAL-C/".count))
-            guard let codeword = Self.canonicalCodewords.first(where:{$0.map(String.init).joined() == token}) else { throw SemanticInputFault.malformedEvidence }
+            try validate(state)
+            guard let entry = context.transitions.definitions.first(where: { $0.transitionID == definition.transitionID }),
+                  entry == definition, let rank = Self.canonicalCodewords.indices.first(where: { Self.transitionID($0) == definition.transitionID }),
+                  definition.codewordReference == Self.codewordID(rank) else { throw SemanticInputFault.missingEvidence }
+            let codeword = Self.canonicalCodewords[rank]
             let bits = try Self.xor(state.coordinates,codeword)
             for condition in definition.preconditions { guard try context.predicates.evaluate(condition,observed:state.coordinates,target:bits) else { throw SemanticInputFault.missingEvidence } }
             let hash = try CanonicalJSON.hash(.array(bits.map { .number(.integer(String($0))) }))
-            let output = try AeostaraContract.AshState(stateID:"state-"+hash,coordinates:bits,sourceReference:definition.transitionID,canonicalHash:hash)
+            let output = try AeostaraContract.AshState(stateID:Self.realmID(bits),coordinates:bits,sourceReference:definition.transitionID,canonicalHash:hash)
             let chain = try ledger(state,operation:"transition",evidence:definition.jsonValue), reference = try chain.append(kind:.STATE_VALIDITY,event:.RESULT,message:"Applied registry transition with actual preconditions",rule:"ASH-CODEWORD-STRUCTURE-001")
             try retain(chain)
             return try .init(resultID:"transition-"+state.canonicalHash+"-"+definition.transitionID,transitionID:definition.transitionID,inputState:state,outputState:output,diagnosticReference:reference)
@@ -181,26 +195,63 @@ extension NativeAshBindingProvider: AeostaraContract.IAshBindingProvider {
         do { guard let request = operations?.topology else { throw SemanticInputFault.missingEvidence };return try topology(state:state,request:request) }
         catch { throw try fault(state,error) }
     }
-    private func topology(state: AeostaraContract.AshState,request: NativeTopologyRequest) throws -> AeostaraContract.TopologyPlan {
-        try validate(state,recognized:true)
-        func node(id: String,parent: String?,depth: Int,ordinal: Int,kind: String,path: String) -> JSONValue { .object([JSONMember("node_id",.string(id)),JSONMember("parent_id",parent.map(JSONValue.string) ?? .null),JSONMember("depth",.number(.integer(String(depth)))),JSONMember("ordinal",.number(.integer(String(ordinal)))),JSONMember("branch_kind",.string(kind)),JSONMember("path_token",.string(path))]) }
-        let rootID = "node-" + CanonicalJSON.hashBytes(Data(request.seedToken.utf8))
-        var current = [node(id:rootID,parent:nil,depth:0,ordinal:0,kind:"root",path:request.seedToken)], lineage = current, edges: [JSONValue] = []
-        for depth in 0..<request.depth {
-            var next: [JSONValue] = []
-            for parent in current {
-                for (kind,token) in [("continuation","c"),("positive","p"),("negative","n")] {
-                    let path = parent.member("path_token")!.stringValue! + "." + token, id = "node-"+CanonicalJSON.hashBytes(Data(path.utf8))
-                    next.append(node(id:id,parent:parent.member("node_id")!.stringValue!,depth:depth+1,ordinal:next.count,kind:kind,path:path))
-                    edges.append(.object([JSONMember("parent",parent.member("node_id")!),JSONMember("child",.string(id))]))
+    static func topologyData(root: AeostaraContract.AshState, depth: Int, profile: String) throws
+        -> (id: String, nodes: [JSONValue], edges: [JSONValue], lineage: JSONValue) {
+        let assigned = profile == "ash-model-1.1.0"
+        guard (0...6).contains(depth), assigned || profile == "aps-structural-2.0",
+              !assigned || root.coordinates.reduce(0, +).isMultiple(of: 2) else { throw SemanticInputFault.malformedEvidence }
+        typealias Entry = (path: String, parent: String?, state: Int, message: Int, denominator: Int)
+        func number(_ value: Int) -> JSONValue { .number(.integer(String(value))) }
+        var level: [Entry] = [("R", nil, index(root.coordinates), 0, 1)]
+        var nodes = [JSONValue](), edges = [JSONValue]()
+        for generation in 0...depth {
+            var children = [Entry]()
+            for (ordinal, node) in level.enumerated() {
+                nodes.append(.object([
+                    JSONMember("node_id", .string("APS-NODE-" + node.path.replacingOccurrences(of: "/", with: "."))),
+                    JSONMember("path", .string(node.path)), JSONMember("depth", number(generation)),
+                    JSONMember("parent_path", node.parent.map(JSONValue.string) ?? .null),
+                    JSONMember("generation_ordinal", number(ordinal)), JSONMember("global_ordinal", number(nodes.count)),
+                    JSONMember("is_leaf", .bool(generation == depth))
+                ]))
+                guard generation < depth else { continue }
+                for token in ["C", "P", "N"] {
+                    let path = node.path + "/" + token
+                    var edge = [JSONMember("from", .string(node.path)), JSONMember("to", .string(path))]
+                    let bit = (generation + (token == "N" ? 1 : 0)) % 4
+                    let message = node.message ^ (token == "C" ? 0 : 8 >> bit)
+                    let state = node.state ^ (token == "C" ? 0 : generators[bit])
+                    let denominator = node.denominator * (token == "C" ? 2 : 4)
+                    if assigned {
+                        let rank = token == "C" ? 0 : [14, 13, 11, 9][bit]
+                        let binary = String(message, radix: 2)
+                        edge += [JSONMember("transitionID", .string(transitionID(rank))),
+                                 JSONMember("targetRealm", .string(realmID(coordinates(state)))),
+                                 JSONMember("message", .string(String(repeating: "0", count: 4 - binary.count) + binary)),
+                                 JSONMember("weight", .array([number(1), number(denominator)]))]
+                    }
+                    edges.append(.object(edge))
+                    children.append((path, node.path, state, message, denominator))
                 }
             }
-            current = next;lineage.append(contentsOf:next)
+            if generation < depth { level = children }
         }
-        let chain = try ledger(state,operation:"topology",evidence:.object([JSONMember("depth",.number(.integer(String(request.depth)))),JSONMember("seed",.string(request.seedToken))])), reference = try chain.append(kind:.STATE_VALIDITY,event:.RESULT,message:"Expanded abstract ternary topology with explicit depth and lineage",rule:"ASH-STATE-STRUCTURE-001")
-        let identity = try CanonicalJSON.hash(.object([JSONMember("seed",.string(request.seedToken)),JSONMember("depth",.number(.integer(String(request.depth)))),JSONMember("state",state.jsonValue)]))
+        let lineage = JSONValue.object([
+            JSONMember("depth", number(depth)), JSONMember("profile", .string(profile)),
+            JSONMember("leafCount", number(level.count)), JSONMember("totalNodes", number(nodes.count)),
+            JSONMember("leaves", .array(level.map { .string($0.path) }))
+        ])
+        return (profile + "/" + root.stateID + "/" + String(depth), nodes, edges, lineage)
+    }
+
+    private func topology(state: AeostaraContract.AshState,request: NativeTopologyRequest) throws -> AeostaraContract.TopologyPlan {
+        try validate(state)
+        let tree = try Self.topologyData(root: state, depth: request.depth, profile: request.profile.rawValue)
+        let chain = try ledger(state, operation: "topology", evidence: tree.lineage)
+        let reference = try chain.append(kind: .STATE_VALIDITY, event: .RESULT, message: "Expanded ordered C/P/N tree", rule: "ASH-STATE-STRUCTURE-001")
         try retain(chain)
-        return try .init(topologyID:"topology-"+identity,rootState:state,nodes:current,edges:edges,lineage:.object([JSONMember("nodes",.array(lineage)),JSONMember("source",.string("ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2/specs/algorithms/topology-expansion.pseudo.md"))]),diagnosticReferences:[reference])
+        return try .init(topologyID: tree.id, rootState: state, nodes: tree.nodes, edges: tree.edges,
+                         lineage: tree.lineage, diagnosticReferences: [reference])
     }
     public func evaluateAxioms(state: AeostaraContract.AshState) throws -> [AeostaraContract.AxiomDiagnostic] {
         do { try validate(state,recognized:true);guard let subject = operations?.axiomSubjects.first(where:{$0.stateHash == state.canonicalHash}) else { throw SemanticInputFault.missingEvidence };return try axioms(subject:subject,state:state) }
@@ -212,7 +263,7 @@ extension NativeAshBindingProvider: AeostaraContract.IAshBindingProvider {
         let names = ["a1_relational_existence","a2_structural_compressibility","a3_multi_scale_persistence","a4_energetic_cost_of_erasure","a5_self_reference_for_consciousness"]
         let componentChecks = zip(names,checks).map { JSONMember($0,.bool($1)) }
         let notes = checks.enumerated().map { JSONValue.string("Axiom "+String($0.offset+1)+($0.element ? " passed" : " failed")) }
-        let evidence = JSONValue.object(componentChecks + [JSONMember("notes",.array(notes)),JSONMember("algorithm_source",.string("ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2/specs/algorithms/axiom-evaluation.pseudo.md")),JSONMember("relation_count",.number(.integer(String(subject.relationCount)))),JSONMember("compressed_measure",.number(.real(subject.compressedMeasure))),JSONMember("raw_measure",.number(.real(subject.rawMeasure))),JSONMember("scale_count",.number(.integer(String(subject.scaleCount)))),JSONMember("erasure_cost",.number(.real(subject.erasureCost))),JSONMember("self_reference_capable",.bool(subject.selfReferenceCapable)),JSONMember("self_model_available",.bool(subject.selfModelAvailable)),JSONMember("overall_pass",.bool(checks.allSatisfy{$0})),JSONMember("sources",.array(subject.sourceReferences.map(JSONValue.string)))])
+        let evidence = JSONValue.object(componentChecks + [JSONMember("notes",.array(notes)),JSONMember("algorithm_source",.string("ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123/specs/algorithms/axiom-evaluation.pseudo.md")),JSONMember("relation_count",.number(.integer(String(subject.relationCount)))),JSONMember("compressed_measure",.number(.real(subject.compressedMeasure))),JSONMember("raw_measure",.number(.real(subject.rawMeasure))),JSONMember("scale_count",.number(.integer(String(subject.scaleCount)))),JSONMember("erasure_cost",.number(.real(subject.erasureCost))),JSONMember("self_reference_capable",.bool(subject.selfReferenceCapable)),JSONMember("self_model_available",.bool(subject.selfModelAvailable)),JSONMember("overall_pass",.bool(checks.allSatisfy{$0})),JSONMember("sources",.array(subject.sourceReferences.map(JSONValue.string)))])
         let chain = try ledger(state,operation:"axioms",evidence:evidence)
         let result: [AeostaraContract.AxiomDiagnostic] = try checks.enumerated().map { i,passed in
             _ = try chain.append(kind:.STATE_VALIDITY,event:.RESULT,message:"Evaluated canonical axiom "+String(i+1),rule:"ASH-STATE-STRUCTURE-001",failed:!passed,evidence:evidence)
@@ -232,10 +283,13 @@ extension NativeAshBindingProvider: AeostaraContract.IAshBindingProvider {
                 let profile = rules.profiles.first(where:{$0.identifier.utf8.elementsEqual(request.profileID.utf8)}),
                 let naming = rules.namingPolicies.first(where:{$0.identifier.utf8.elementsEqual(request.namingPolicyID.utf8)}),
                 let emitter = rules.artifactRules.first(where:{$0.targetKind.utf8.elementsEqual(request.emissionTargetKind.utf8)}) else { throw SemanticInputFault.missingEvidence }
-            let orbit = try self.orbit(of:state.coordinates)
-            guard let normalized = try context.knownValidStates.recognizedStates.filter({ orbit.contains($0.coordinates) }).map({($0,try ContractCoding.canonicalEncode($0))}).sorted(by:{$0.1.lexicographicallyPrecedes($1.1)}).first?.0 else { throw SemanticInputFault.missingEvidence }
+            let states = context.knownValidStates.recognizedStates
+            let assessment = try diagnose(state.coordinates, eligibleTargets: states.map(\.coordinates))
+            let target = assessment.stateClass == .STABLE ? state.coordinates : assessment.knownCorrection?.targetState
+            guard let normalized = states.first(where: { $0.coordinates == target }) else { throw SemanticInputFault.missingEvidence }
             let source = try resolveRealmIdentity(state:normalized);var destinationState = normalized
             for id in request.transitionSequence { guard let definition = context.transitions.definitions.first(where:{$0.transitionID.utf8.elementsEqual(id.utf8)}) else { throw SemanticInputFault.missingEvidence };destinationState = try resolveTransition(state:destinationState,definition:definition).outputState }
+            try validate(destinationState, recognized: true)
             let destination = try resolveRealmIdentity(state:destinationState), topology = try self.topology(state:destinationState,request:request.topology)
             let roles = try profile.roles(topology.nodes)
             guard roles.count == topology.nodes.count, roles.allSatisfy({$0.objectMembers != nil}) else { throw SemanticInputFault.malformedEvidence }

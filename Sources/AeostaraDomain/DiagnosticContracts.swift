@@ -223,7 +223,7 @@ public struct DiagnosticProvenance: Codable, Equatable {
     public let baseCommit, ashCommit: String
     public init() {
         let bundle = Bundle(for: DiagnosticFrameworkMarker.self)
-        sdkVersion = "0.1.0-rc.1"
+        sdkVersion = "0.1.0-rc.2"
         let ownsSDKMetadata = bundle.bundleURL.pathExtension == "framework"
             && bundle.bundleIdentifier == "com.aeostara.sdk.AeostaraDomain"
             && bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "FMWK"
@@ -235,11 +235,11 @@ public struct DiagnosticProvenance: Codable, Equatable {
         let compiler = sourceCommit == nil ? nil : bundle.object(forInfoDictionaryKey: "AeostaraToolchain") as? String
         toolchain = compiler.flatMap { $0.utf8.count <= 96 && Self.matches($0, "^swiftlang-[0-9]+(\\.[0-9]+){1,5}-clang-[0-9]+(\\.[0-9]+){1,5}$") ? $0 : nil }
         provenanceUnavailable = sourceCommit == nil ? .sourcePackageProvenanceUnavailable : nil
-        baseCommit = "774b981ef2267a41c1b1a59497b2b0746a86f32b"; ashCommit = "e123f5d7fdbb381179971f721a3292c31eb1cbc2"
+        baseCommit = "22cf8e5d15f8738ac39abfed1b0337fd135dd12a"; ashCommit = "72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123"
     }
     private static func matches(_ value: String, _ pattern: String) -> Bool { value.range(of: pattern, options: .regularExpression) != nil }
     public func validate() throws {
-        guard sdkVersion == "0.1.0-rc.1", baseCommit == "774b981ef2267a41c1b1a59497b2b0746a86f32b", ashCommit == "e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+        guard sdkVersion == "0.1.0-rc.2", baseCommit == "22cf8e5d15f8738ac39abfed1b0337fd135dd12a", ashCommit == "72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               sourceCommit.map({ Self.matches($0, "^[0-9a-f]{40}$") }) ?? true,
               buildID.map({ Self.matches($0, "^[0-9]{1,10}(\\.[0-9]{1,10}){0,2}$") }) ?? true,
               toolchain.map({ $0.utf8.count <= 96 && Self.matches($0, "^swiftlang-[0-9]+(\\.[0-9]+){1,5}-clang-[0-9]+(\\.[0-9]+){1,5}$") }) ?? true,

@@ -10,6 +10,7 @@ import stat
 import subprocess
 import zipfile
 from artifact_inventory import framework_inventory
+from release_configuration import release_configuration, release_identity
 
 
 DOCUMENTS = ('Integration.md', 'Public_API.md', 'Safety_and_Recovery.md', 'Diagnostics.md', 'Compatibility.md', 'Migration.md')
@@ -60,14 +61,14 @@ def main():
     parser.add_argument('--output', required=True, type=pathlib.Path)
     args = parser.parse_args()
     source = pathlib.Path(__file__).resolve().parents[2]
-    config = json.loads((source / 'SDK/ReleaseConfiguration.json').read_text())
+    config = release_configuration(source)
     build_root = args.build_root.resolve()
     build = json.loads((build_root / 'BUILD_MANIFEST.json').read_text())
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
     dirty = subprocess.check_output(['git', 'status', '--porcelain=v1', '--untracked-files=all'], cwd=source, text=True).strip()
     if dirty or not build.get('final_release_build') or build.get('source_dirty') or build.get('source_commit') != head:
         raise SystemExit('Packaging requires the exact clean source and a final release build')
-    if build.get('platform') != config['platform'] or build.get('sdk_version') != config['sdk_version']:
+    if any(build.get(key) != value for key, value in release_identity(config).items()):
         raise SystemExit('Build/configuration identity mismatch')
     output = args.output.expanduser().resolve()
     if output.exists() or output == source or source in output.parents:
@@ -125,8 +126,8 @@ let package = Package(
         if now_head != head or now_dirty:
             raise SystemExit('Source identity or cleanliness changed during packaging; no final package receipt issued')
     confirm_source()
-    manifest = {'schema_version': '1.0', 'sdk_version': config['sdk_version'], 'platform': config['platform'],
-                'source_commit': head, 'base_commit': config['base_commit'], 'ash_commit': config['ash_commit'],
+    manifest = {'schema_version': '1.0', **release_identity(config),
+                'source_commit': head,
                 'build_manifest_sha256': sha(build_root / 'BUILD_MANIFEST.json'), 'toolchain': build['toolchain'],
                 'signing': build['signing'], 'framework_inspection': build['framework_inspection'],
                 'products': {modules[0]: [modules[0]], modules[1]: [modules[1], modules[0]]},

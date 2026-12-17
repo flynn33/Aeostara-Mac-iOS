@@ -129,7 +129,7 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
         return try execute(prepared).result
     }
     func contextualFailure(_ code: LifecycleFaultCode) throws -> LifecycleFailure {
-        let ledger = try SemanticLedger(identity:context.knownValidStates.contextHash,time:timestampProvider());return try ledger.failure(code)
+        let ledger = try SemanticLedger(identity:context.operationalContext.digest,time:timestampProvider());return try ledger.failure(code)
     }
     public func prepareExecution(_ preparation: NativeDiagnosisPlan, resources: NativeResourceSet, policyBundle: AeostaraContract.PolicyBundle) throws -> NativePreparedExecution {
         let ledger = SemanticLedger(preparation:preparation,time:timestampProvider())
@@ -213,6 +213,17 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
             do { try lease.persistAudit(events:ledger.auditEvents) } catch { throw try ledger.failure(.auditFailed) }
             return try receipt(status:.NO_ACTION,preparation:preparation,ledger:ledger,policy:decision)
         }
+        if preparation.recoveryCategory == .TARGET_RESOLUTION_REQUIRED {
+            _ = try ledger.append(kind: .RECOVERY, event: .RESULT, message: "Awaiting explicit target resolution without mutation",
+                                  rule: "ASH-RECOVERY-ACTION-001")
+            do { try lease.persistAudit(events:ledger.auditEvents) } catch { throw try ledger.failure(.auditFailed) }
+            return try receipt(status: .BLOCKED, preparation: preparation, ledger: ledger, policy: decision)
+        }
+        if preparation.recoveryCategory == .FALLBACK_REQUIRED, let policy = containmentPolicy, policy.resources == resources {
+            let restriction = try enterContainment(trigger: "FALLBACK_FAILURE", policy: policy, ledger: ledger, diagnosticOperation: operation)
+            try persistControl(ledger, lease: lease, diagnosticOperation: operation)
+            return try receipt(status: .ESCALATED, preparation: preparation, ledger: ledger, policy: decision, containment: restriction)
+        }
         let terminal = try enterSafeHalt(trigger:"UNRESOLVABLE_BLOCKED_RECOVERY",authority:nil,ledger:ledger,diagnosticOperation:operation)
         do { try lease.persistAudit(events:ledger.auditEvents) } catch { throw try ledger.failure(.auditFailed) }
         return try receipt(status:.SAFE_HALT,preparation:preparation,ledger:ledger,policy:decision,halt:terminal,failure:.terminalHalt)
@@ -227,7 +238,12 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
         func persist() throws { try lease.persistAudit(events:Array(ledger.auditEvents.dropFirst(token.persistedEvents)));token.persistedEvents = ledger.auditEvents.count }
         do {
             var current = try lease.readConfiguration()
-            guard CanonicalJSON.hashBytes(current) == CanonicalJSON.hashBytes(token.observedBytes) else { throw ResourceIOFault.staleSnapshot }
+            guard current == token.observedBytes, try CanonicalJSON.parse(lease.readDesired()) == token.desired,
+                  let source = preparation.mapping.projectedState,
+                  try preparation.validityEvidence.assessment == NativeAshBindingProvider.assess(
+                    candidate: .string(NativeAshBindingProvider.signature(source.coordinates)),
+                    context: context.operationalContext, runtime: .NORMAL)
+            else { throw ResourceIOFault.staleSnapshot }
             for step in preparation.dryRunResult.recoveryPlan.recoverySteps {
                 for operation in step.jsonMutationOperations {
                     let document = try CanonicalJSON.parse(current)
@@ -247,13 +263,28 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
             let reference = try ledger.append(kind:.VERIFICATION,event:.VERIFY,message:"Reobserved and validated planned resource and semantic target",rule:"ASH-STATE-VALIDITY-001")
             let actual = try CanonicalJSON.parse(lease.readConfiguration())
             let diagnosed = try prepareNative(observed:actual,desired:token.desired,partialIntent:preparation.desiredIntent.partialIntent,diagnosticParent:telemetryLink(token.operationID))
-            let passed = try CanonicalJSON.hash(actual) == preparation.plannedHash && actual == preparation.plannedDocument && diagnosed.mapping.projectedState.coordinates == preparation.dryRunResult.verificationPlan.expectedSemanticState.coordinates && diagnosed.stateClass == .STABLE
-            verification = try AeostaraContract.VerificationResult(verificationResultID:"verified-"+preparation.plannedHash,verificationPlanID:preparation.dryRunResult.verificationPlan.verificationPlanID,status:passed ? .PASSED : .FAILED,expectedSemanticState:preparation.dryRunResult.verificationPlan.expectedSemanticState,actualSemanticState:diagnosed.mapping.projectedState,diagnosticReference:reference)
+            guard let observedState = diagnosed.mapping.projectedState else { throw SemanticInputFault.missingEvidence }
+            let checked = preparation.recoveryCategory != .APPLY_CORRECTION ? true :
+                try NativeAshBindingProvider.verifyCorrection(preparation.validityEvidence.assessment, context: context.operationalContext,
+                    observed: .string(NativeAshBindingProvider.signature(observedState.coordinates)))
+            let passed = try checked && CanonicalJSON.hash(actual) == preparation.plannedHash && actual == preparation.plannedDocument && observedState.coordinates == preparation.dryRunResult.verificationPlan.expectedSemanticState.coordinates && diagnosed.stateClass == .STABLE
+            verification = try AeostaraContract.VerificationResult(verificationResultID:"verified-"+preparation.plannedHash,verificationPlanID:preparation.dryRunResult.verificationPlan.verificationPlanID,status:passed ? .PASSED : .FAILED,expectedSemanticState:preparation.dryRunResult.verificationPlan.expectedSemanticState,actualSemanticState:observedState,diagnosticReference:reference)
             guard passed else { throw ResourceIOFault.writeFailed }
+            let fallback: AeostaraContract.FallbackDecision?
+            if preparation.recoveryCategory == .FALLBACK_REQUIRED {
+                let verified = try ledger.append(kind: .FALLBACK, event: .FALLBACK, message: "Reassessed fallback replacement",
+                                                 rule: "ASH-FALLBACK-SELECTION-001", evidence: diagnosed.validityEvidence.assessment.jsonValue)
+                let decision = try NativeAshBindingProvider.fallback(preparation.validityEvidence.assessment,
+                                                                     context: context.operationalContext, diagnostic: verified)
+                guard decision.selectedCandidateID == observedState.stateID, decision.reassessment == .STABLE else {
+                    throw SemanticInputFault.malformedEvidence
+                }
+                fallback = decision
+            } else { fallback = nil }
             telemetry(stage:.verify,outcome:.succeeded,operation:token.operationID)
             _ = try ledger.append(kind:.RECOVERY,event:.RESULT,message:"Healing completed after verified STABLE state",rule:"ASH-RECOVERY-ACTION-001")
             stage = .audit;try persist()
-            return try receipt(status:.HEALED,preparation:preparation,ledger:ledger,policy:token.executionContext.policyDecision,backup:token.executionContext.backupResult,steps:steps,verification:verification)
+            return try receipt(status:.HEALED,preparation:preparation,ledger:ledger,policy:token.executionContext.policyDecision,backup:token.executionContext.backupResult,steps:steps,verification:verification,fallback:fallback)
         } catch {
             let origin = ioCode(error,stage:stage)
             _ = try ledger.append(kind:stage == .verify ? .VERIFICATION : .EXECUTION,event:stage == .verify ? .VERIFY : .EXECUTE,message:"Approved execution failed; original fault preserved",failed:true,evidence:.object([JSONMember("fault",.string(origin.rawValue))]))
@@ -277,7 +308,7 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
             if auditHealthy {
                 do { try persist() } catch { auditHealthy = false;telemetry(stage:.audit,outcome:.failed,operation:token.operationID,fault:.audit);_ = try ledger.append(kind:.EXECUTION,event:.RESULT,message:"Mandatory audit persistence failed",failed:true,evidence:.object([JSONMember("fault",.string(LifecycleFaultCode.auditFailed.rawValue))])) }
             }
-            if mutationAttempted && auditHealthy, let fallbackReceipt = try attemptFallback(token:token,originalFailure:origin,rollback:rollback,steps:steps,verification:verification) { return fallbackReceipt }
+            if mutationAttempted && auditHealthy && preparation.recoveryCategory == .APPLY_CORRECTION, let fallbackReceipt = try attemptFallback(token:token,originalFailure:origin,rollback:rollback,steps:steps,verification:verification) { return fallbackReceipt }
             let contain: AeostaraContract.ContainmentDecision?
             let halt: AeostaraContract.SafeHaltDecision?
             if let containmentPolicy, containmentPolicy.resources == lease.resources {
@@ -297,10 +328,12 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
         guard let policyRegistry else { return nil }
         telemetry(stage:.fallback,outcome:.started,operation:token.operationID)
         do {
+            guard try CanonicalJSON.parse(token.lease.readDesired()) == token.desired else { throw ResourceIOFault.staleSnapshot }
             let current = try CanonicalJSON.parse(token.lease.readConfiguration())
             let provisional = try prepareNative(observed:current,desired:token.desired,partialIntent:token.preparation.desiredIntent.partialIntent,forcedFallback:true,diagnosticParent:telemetryLink(token.operationID))
             let targets = context.knownValidStates.recognizedStates.map(\.coordinates)
-            candidates = try NativeAshBindingProvider(context:context).eligibleFallbacks(for:provisional.mapping.projectedState.coordinates,eligibleTargets:targets)
+            guard let mapped = provisional.mapping.projectedState else { throw SemanticInputFault.missingEvidence }
+            candidates = try NativeAshBindingProvider(context:context).eligibleFallbacks(for:mapped.coordinates,eligibleTargets:targets)
         } catch {
             _ = try ledger.append(kind:.FALLBACK,event:.FALLBACK,message:"Fallback prerequisites unavailable after recorded recovery failure",rule:"ASH-FALLBACK-SELECTION-001",failed:true)
             telemetry(stage:.fallback,outcome:.unavailable,operation:token.operationID,fault:.execution)
@@ -348,11 +381,11 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
                 }
                 fallbackStage = .verify
                 let actual = try CanonicalJSON.parse(token.lease.readConfiguration()), post = try prepareNative(observed:actual,desired:token.desired,partialIntent:token.preparation.desiredIntent.partialIntent,diagnosticParent:telemetryLink(token.operationID))
-                guard actual == plan.plannedDocument, try CanonicalJSON.hash(actual) == plan.plannedHash, post.stateClass == .STABLE,
-                      post.mapping.projectedState.coordinates == plan.dryRunResult.verificationPlan.expectedSemanticState.coordinates else { throw SemanticInputFault.malformedEvidence }
+                guard let observedState = post.mapping.projectedState, actual == plan.plannedDocument, try CanonicalJSON.hash(actual) == plan.plannedHash, post.stateClass == .STABLE,
+                      observedState.coordinates == plan.dryRunResult.verificationPlan.expectedSemanticState.coordinates else { throw SemanticInputFault.malformedEvidence }
                 let verifiedReference = try ledger.append(kind:.FALLBACK,event:.VERIFY,message:"Fallback revalidated VALID and STABLE",rule:"ASH-FALLBACK-SELECTION-001")
-                let verified = try AeostaraContract.VerificationResult(verificationResultID:"fallback-verified-"+plan.plannedHash,verificationPlanID:plan.dryRunResult.verificationPlan.verificationPlanID,status:.PASSED,expectedSemanticState:plan.dryRunResult.verificationPlan.expectedSemanticState,actualSemanticState:post.mapping.projectedState,diagnosticReference:verifiedReference)
-                let fallback = try AeostaraContract.FallbackDecision(fallbackDecisionID:"fallback-"+candidate.policyID,registryReference:context.applicationScopeID,selectedCandidateID:candidate.policyID,status:.SELECTED,diagnosticReference:reference)
+                let verified = try AeostaraContract.VerificationResult(verificationResultID:"fallback-verified-"+plan.plannedHash,verificationPlanID:plan.dryRunResult.verificationPlan.verificationPlanID,status:.PASSED,expectedSemanticState:plan.dryRunResult.verificationPlan.expectedSemanticState,actualSemanticState:observedState,diagnosticReference:verifiedReference)
+                let fallback = try AeostaraContract.FallbackDecision(fallbackDecisionID:"fallback-"+candidate.policyID,registryReference:candidate.policyID,selectedCandidateID:observedState.stateID,status:.RECOVERED_VIA_FALLBACK_REPLACEMENT,diagnosticReference:reference,reassessment:post.stateClass)
                 telemetry(stage:.verify,outcome:.succeeded,operation:token.operationID)
                 telemetry(stage:.fallback,outcome:.succeeded,operation:token.operationID)
                 fallbackStage = .audit
@@ -434,7 +467,7 @@ extension NativeHealingEngine: AeostaraContract.IHealingEngine {
     }
     private func enterSafeHalt(trigger: String, authority: NativeHaltAuthority?, ledger supplied: SemanticLedger? = nil, diagnosticOperation: UUID? = nil) throws -> AeostaraContract.SafeHaltDecision {
         runtimeGuard.lock();let existing = lastLedger;let terminal = terminalFailure;runtimeGuard.unlock();if let terminal { throw terminal }
-        let ledger = try supplied ?? existing ?? SemanticLedger(identity:context.knownValidStates.contextHash,time:timestampProvider())
+        let ledger = try supplied ?? existing ?? SemanticLedger(identity:context.operationalContext.digest,time:timestampProvider())
         let reference = try ledger.append(kind:.SAFE_HALT,event:.SAFE_HALT,message:"Entered terminal safe halt; subsequent mutation and transitions forbidden",rule:"ASH-HALT-TRIGGER-001",failed:true,evidence:.object([JSONMember("trigger",.string(trigger)),JSONMember("authority",authority.map { .string($0.requestID) } ?? .null)]))
         let decision = try AeostaraContract.SafeHaltDecision(safeHaltDecisionID:"halt-"+reference.diagnosticID,terminal:true,blockedTransitions:["ALL"],diagnosticReference:reference)
         let failure = try LifecycleFailure(code:.terminalHalt,diagnosticChain:ledger.diagnosticChain(),auditChain:ledger.auditChain())

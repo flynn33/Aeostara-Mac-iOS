@@ -1,13 +1,13 @@
-# Aeostara native iOS SDK 0.1.0-rc.1
+# Aeostara native iOS SDK 0.1.0-rc.2
 
-This permanent `platform/ios` branch owns the native iOS implementation. It realizes the frozen Aeostara base and upstream ASH authorities with explicit application-owned semantics, policy, resources and lifecycle. The coordinated candidate distributes `AeostaraDomain` and `AeostaraServices` as binary Swift packages.
+This permanent `platform/ios` branch owns the native iOS implementation. Applications supply explicit semantics, policy, resources and lifecycle. The binary Swift package exposes two products.
 
 | Product | Closure |
 |---|---|
 | `AeostaraDomain` | Domain only |
 | `AeostaraServices` | Services and `AeostaraDomain` |
 
-Minimum iOS 16; Swift tools 5.9. Start with [SDK integration](SDK/Documentation/Integration.md). Compiled packages and the verified consumer guide belong to the coordinated GitHub prerelease, not GitHub's automatically generated source archives.
+The SDK requires iOS 16 or later and Swift tools 5.9. Start with [SDK integration](SDK/Documentation/Integration.md). Review [migration from RC1](SDK/Documentation/Migration.md) before reusing state or transition records.
 
 ## SDK consumption boundary
 
@@ -15,9 +15,9 @@ Use only the named public SDK products and their declared dependency closure. Do
 
 ## Authorities and verification
 
-Aeostara is a downstream ASH-based native realization. Base `v1.0.0`: `774b981ef2267a41c1b1a59497b2b0746a86f32b`. Verified ASH lineage: `e123f5d7fdbb381179971f721a3292c31eb1cbc2`. [Native baseline](Docs/NATIVE_BASELINE.md) identifies the accepted design; [conformance trace](Docs/Conformance_Trace.md) maps current native interfaces and verification. Legacy specification/phase reports are historical material, not SDK qualification.
+Aeostara is a downstream ASH-based native realization. The [development baseline](AEOSTARA_BASELINE_REFERENCE.md) binds Aeostara `22cf8e5d15f8738ac39abfed1b0337fd135dd12a` to APS `72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123` and ASH-Model 1.1.0. The doubly even binary [9,4,4] code has 16 masks. The eighth coordinate stays fixed during a transition. All 512 observations remain valid as states. See the [native trace](Docs/Conformance_Trace.md) for the operational boundary.
 
-Source checks use `swift test` (Debug and Release); iOS runtime checks use Xcode on actual installed simulators. `Tools/SDK/build_sdk.py` requires exact clean committed source for final archives; `Tools/SDK/package_sdk.py` stages only the SDK allowlist and verifies framework byte inventories. The coordinated guide distinguishes source tests, final artifacts, external binary consumers, draft downloads and published downloads.
+[Verification steps](Docs/SDK/CONFORMANCE.md) cover the version and authority checks, source tests and archive requirements. The RC2 source update carries no binary or publication qualification.
 
 ## Repository and license
 

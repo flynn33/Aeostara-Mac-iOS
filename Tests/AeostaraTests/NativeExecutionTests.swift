@@ -87,6 +87,71 @@ private final class FaultingLease: NativeResourceLease {
     func release() { base.release() }
 }
 final class NativeExecutionTests: XCTestCase {
+    func testDirectFallbackRequiresCurrentContextAndReturnsReassessment() throws {
+        let f = try RuntimeFixture(bits: [0,0,0,0,0,0,0,0,1])
+        let base = try NativeSliceContext.make()
+        let rule = try RegisteredStatePredicate(identifier: "APP-FALLBACK", sourceReferences: ["test"], evaluate: { _,_ in true })
+        let entry = try FallbackPolicy(policyID: "FALLBACK-STATE-002", applicabilityConditions: [rule.identifier],
+            candidateStateReference: "APS-REALM-000", orderingRank: 3, validationRequirements: [rule.identifier],
+            escalationOnFailure: .ESCALATE_TO_CONTAINMENT, sourceReferences: ["test"])
+        let context = try SemanticContext(applicationScopeID: base.applicationScopeID, projectionSpec: base.projectionSpec,
+            intentConstraints: base.intentConstraints, knownValidStates: base.knownValidStates, mappingRules: base.mappingRules,
+            transitions: base.transitions, predicates: PredicateRuleRegistry([rule]), fallbackPolicies: FallbackPolicyRegistry([entry]),
+            inputDiagnosticChains: base.inputDiagnosticChains)
+        let engine = try f.engine(context: context)
+        let result = try engine.heal(resources: f.resources, policyBundle: f.policy())
+        XCTAssertEqual(result.result.status, .HEALED)
+        XCTAssertEqual(result.fallback?.status, .RECOVERED_VIA_FALLBACK_REPLACEMENT)
+        XCTAssertEqual(result.fallback?.selectedCandidateID, "APS-REALM-000")
+        XCTAssertEqual(result.fallback?.reassessment, .STABLE)
+        XCTAssertEqual(result.verification?.status, .PASSED)
+        XCTAssertTrue(result.auditPersisted)
+    }
+    func testChangedIntentInvalidatesAuthorizedExecutionBeforeWrite() throws {
+        let f = try RuntimeFixture()
+        let engine = try f.engine(containment: true)
+        let plan = try engine.prepare(observed: f.observed, desired: f.desired)
+        let token = try engine.prepareExecution(plan, resources: f.resources, policyBundle: f.policy())
+        try CanonicalJSON.encode(f.observed).write(to: URL(fileURLWithPath: f.resources.desired))
+        let result = try engine.execute(token)
+        XCTAssertEqual(result.originatingFailure, .staleSnapshot)
+        XCTAssertNil(result.rollback)
+        XCTAssertTrue(result.executionSteps.isEmpty)
+        XCTAssertEqual(try CanonicalJSON.parse(f.io.read(path: f.resources.configuration)), f.observed)
+    }
+    func testAmbiguityRequiresPreferenceBeforeBackupOrMutation() throws {
+        let f = try RuntimeFixture(bits: [1,0,0,1,1,0,0,0,1])
+        let base = try NativeSliceContext.make()
+        let zero = base.knownValidStates.recognizedStates[0]
+        let other = try NativeAshBindingProvider.state([0,0,1,1,0,0,1,0,1], sourceReference: "test")
+        func context(_ preference: [Int]?) throws -> SemanticContext {
+            let known = try KnownValidStateContext(applicationScopeID: base.applicationScopeID,
+                                                   recognizedStates: [other, zero], sourceReferences: ["test"])
+            return try SemanticContext(applicationScopeID: base.applicationScopeID, projectionSpec: base.projectionSpec,
+                intentConstraints: base.intentConstraints, knownValidStates: known, mappingRules: base.mappingRules,
+                transitions: base.transitions, predicates: base.predicates, fallbackPolicies: base.fallbackPolicies,
+                inputDiagnosticChains: base.inputDiagnosticChains, preferredState: preference)
+        }
+        let before = try f.io.read(path: f.resources.configuration)
+        let engine = try f.engine(context: context(nil))
+        let blocked = try engine.prepare(observed: f.observed, desired: f.desired)
+        XCTAssertEqual(blocked.stateClass, .UNSTABLE)
+        XCTAssertEqual(blocked.recoveryCategory, .TARGET_RESOLUTION_REQUIRED)
+        XCTAssertFalse(blocked.dryRunResult.wouldMutate)
+        XCTAssertFalse(blocked.dryRunResult.recoveryPlan.requiresBackup)
+        XCTAssertTrue(blocked.dryRunResult.recoveryPlan.recoverySteps.isEmpty)
+        XCTAssertThrowsError(try engine.prepareExecution(blocked, resources: f.resources, policyBundle: f.policy()))
+        let receipt = try engine.heal(resources: f.resources, policyBundle: f.policy())
+        XCTAssertEqual(receipt.result.status, .BLOCKED)
+        XCTAssertNil(receipt.safeHalt)
+        XCTAssertEqual(try f.io.read(path: f.resources.configuration), before)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: f.resources.backupDirectory).isEmpty)
+        let resolved = try f.engine(context: context(zero.coordinates))
+        let prepared = try resolved.prepare(observed: f.observed, desired: f.desired)
+        XCTAssertEqual(prepared.validityEvidence.assessment.codewordID, "APS-CW-09")
+        XCTAssertEqual(prepared.recoveryCategory, .APPLY_CORRECTION)
+        XCTAssertEqual(try resolved.heal(resources: f.resources, policyBundle: f.policy()).result.status, .HEALED)
+    }
     func testLateRecoveryAuditFailuresKeepActualStageAndOriginalVerificationFault() throws {
         for recorder in [try ReleaseDiagnosticRecorder() as any DiagnosticRecording,try DevelopmentDiagnosticRecorder() as any DiagnosticRecording] {
             let fixture = try RuntimeFixture()
@@ -107,7 +172,7 @@ final class NativeExecutionTests: XCTestCase {
     }
     func testFallbackDiagnosticsNameActualBackupAuditAndMutationFailures() throws {
         let base = try NativeSliceContext.make(),predicate = try RegisteredStatePredicate(identifier:"APP-FALLBACK-STAGE",sourceReferences:["explicit-fallback-stage-evidence"],evaluate:{_,_ in true})
-        let fallback = try FallbackPolicy(policyID:"FALLBACK-RECOVERY-001",applicabilityConditions:[predicate.identifier],candidateStateReference:base.knownValidStates.recognizedStates[0].stateID,orderingRank:0,validationRequirements:[predicate.identifier],escalationOnFailure:.ESCALATE_TO_CONTAINMENT,sourceReferences:["explicit-fallback-stage-evidence"])
+        let fallback = try FallbackPolicy(policyID:"FALLBACK-STATE-001",applicabilityConditions:[predicate.identifier],candidateStateReference:base.knownValidStates.recognizedStates[0].stateID,orderingRank:0,validationRequirements:[predicate.identifier],escalationOnFailure:.ESCALATE_TO_CONTAINMENT,sourceReferences:["explicit-fallback-stage-evidence"])
         let context = try SemanticContext(applicationScopeID:base.applicationScopeID,projectionSpec:base.projectionSpec,intentConstraints:base.intentConstraints,knownValidStates:base.knownValidStates,mappingRules:base.mappingRules,transitions:base.transitions,predicates:PredicateRuleRegistry([predicate]),fallbackPolicies:FallbackPolicyRegistry([fallback]),inputDiagnosticChains:base.inputDiagnosticChains)
         for (mode,stage,fault) in [(FaultingIO.Mode.fallbackBackup,DiagnosticStage.backup,DiagnosticFaultCode.backup),(.fallbackAudit,.audit,.audit),(.fallbackWrite,.mutate,.execution)] {
             for recorder in [try ReleaseDiagnosticRecorder() as any DiagnosticRecording,try DevelopmentDiagnosticRecorder() as any DiagnosticRecording] {
@@ -307,12 +372,12 @@ final class NativeExecutionTests: XCTestCase {
     }
     func testRegisteredFallbackUsesFreshBackupAndRevalidatesStableAfterOriginalFailure() throws {
         let f = try RuntimeFixture(),base = try NativeSliceContext.make(),predicate = try RegisteredStatePredicate(identifier:"APP-FALLBACK-SCOPE",sourceReferences:["explicit-fallback-evidence"],evaluate:{_,_ in true})
-        let fallback = try FallbackPolicy(policyID:"FALLBACK-RECOVERY-001",applicabilityConditions:[predicate.identifier],candidateStateReference:base.knownValidStates.recognizedStates[0].stateID,orderingRank:0,validationRequirements:[predicate.identifier],escalationOnFailure:.ESCALATE_TO_CONTAINMENT,sourceReferences:["explicit-fallback-evidence"])
+        let fallback = try FallbackPolicy(policyID:"FALLBACK-STATE-001",applicabilityConditions:[predicate.identifier],candidateStateReference:base.knownValidStates.recognizedStates[0].stateID,orderingRank:0,validationRequirements:[predicate.identifier],escalationOnFailure:.ESCALATE_TO_CONTAINMENT,sourceReferences:["explicit-fallback-evidence"])
         let context = try SemanticContext(applicationScopeID:base.applicationScopeID,projectionSpec:base.projectionSpec,intentConstraints:base.intentConstraints,knownValidStates:base.knownValidStates,mappingRules:base.mappingRules,transitions:base.transitions,predicates:PredicateRuleRegistry([predicate]),fallbackPolicies:FallbackPolicyRegistry([fallback]),inputDiagnosticChains:base.inputDiagnosticChains)
         let engine = try f.engine(io:FaultingIO(base:f.io,mode:.partialMutation),context:context)
         let result = try engine.heal(resources:f.resources,policyBundle:f.policy())
         XCTAssertEqual(result.result.status,.HEALED);XCTAssertEqual(result.originatingFailure,.executionFailed)
-        XCTAssertEqual(result.rollback?.status,.SUCCEEDED);XCTAssertEqual(result.fallback?.selectedCandidateID,fallback.policyID)
+        XCTAssertEqual(result.rollback?.status,.SUCCEEDED);XCTAssertEqual(result.fallback?.selectedCandidateID,"APS-REALM-000")
         XCTAssertEqual(result.verification?.status,.PASSED);XCTAssertTrue(result.auditPersisted)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath:f.resources.backupDirectory).count,2)
         let actual = try CanonicalJSON.parse(f.io.read(path:f.resources.configuration))

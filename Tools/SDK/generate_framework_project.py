@@ -5,6 +5,7 @@ import hashlib
 import pathlib
 import plistlib
 import xml.etree.ElementTree as ET
+from release_configuration import release_configuration
 
 
 def ident(value):
@@ -21,6 +22,11 @@ def main():
     parser.add_argument('--source', required=True, type=pathlib.Path)
     parser.add_argument('--output', required=True, type=pathlib.Path)
     args = parser.parse_args()
+    release = release_configuration(args.source)
+    if release['platform'] != args.platform:
+        raise SystemExit('Requested platform differs from the native release configuration')
+    version = release['sdk_version']
+    marketing, build = version.split('-rc.')
     prefix = 'AeostaraMac' if args.platform == 'macos' else 'Aeostara'
     modules = [prefix + 'Domain', prefix + 'Services']
     records = []
@@ -78,8 +84,8 @@ def main():
                 'BUILD_LIBRARY_FOR_DISTRIBUTION': 'YES',
                 'GENERATE_INFOPLIST_FILE': 'NO',
                 'INFOPLIST_FILE': '$(SRCROOT)/FrameworkInfo.plist',
-                'CURRENT_PROJECT_VERSION': '1', 'MARKETING_VERSION': '0.1.0',
-                'AEOSTARA_SDK_VERSION': '0.1.0-rc.1',
+                'CURRENT_PROJECT_VERSION': build, 'MARKETING_VERSION': marketing,
+                'AEOSTARA_SDK_VERSION': version,
                 'SWIFT_VERSION': '5.0', 'SWIFT_OPTIMIZATION_LEVEL': '-Onone' if config == 'Debug' else '-O',
                 'SWIFT_COMPILATION_MODE': 'singlefile' if config == 'Debug' else 'wholemodule',
                 'ENABLE_TESTABILITY': 'YES' if config == 'Debug' else 'NO',

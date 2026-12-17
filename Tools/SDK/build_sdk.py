@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from artifact_inventory import framework_inventory
+from release_configuration import release_configuration, release_identity
 
 
 def capture(command, cwd=None):
@@ -60,7 +61,7 @@ def main():
     parser.add_argument('--investigation', action='store_true', help='Permit dirty source; output is never a final release candidate')
     args = parser.parse_args()
     source = pathlib.Path(__file__).resolve().parents[2]
-    config = json.loads((source / 'SDK/ReleaseConfiguration.json').read_text())
+    config = release_configuration(source)
     head = capture(['git', 'rev-parse', 'HEAD'], source)
     dirty = capture(['git', 'status', '--porcelain=v1', '--untracked-files=all'], source)
     if args.source_commit != head or not re.fullmatch('[0-9a-f]{40}', head):
@@ -152,7 +153,8 @@ def main():
             info = json.loads(capture(['plutil', '-convert', 'json', '-o', '-', str(info_path)]))
             if info.get('CFBundleIdentifier') != 'com.aeostara.sdk.' + module or info.get('CFBundleExecutable') != module or info.get('CFBundlePackageType') != 'FMWK':
                 raise SystemExit('Framework ownership identity differs from the public module')
-            if info.get('AeostaraSDKVersion') != args.version or info.get('AeostaraToolchain') != compiler:
+            if (info.get('AeostaraSDKVersion') != args.version or info.get('AeostaraToolchain') != compiler
+                    or [info.get('CFBundleShortVersionString'), info.get('CFBundleVersion')] != args.version.split('-rc.')):
                 raise SystemExit('Framework identity was not stamped')
             if not args.investigation and info.get('AeostaraSourceCommit') != head:
                 raise SystemExit('Framework does not identify the exact clean source commit')
@@ -200,7 +202,7 @@ def main():
             command += ['-framework', str(output / 'Archives' / (variant + '.xcarchive') / 'Products/Library/Frameworks' / (module + '.framework'))]
         command += ['-output', str(frameworks / (module + '.xcframework'))]
         run(module + '-xcframework', command)
-    manifest = {'schema_version': '1.0', 'sdk_version': args.version, 'platform': config['platform'],
+    manifest = {'schema_version': '1.0', **release_identity(config),
                 'source_commit': head, 'source_dirty': bool(dirty), 'final_release_build': not args.investigation,
                 'toolchain': {'xcode': xcode, 'swift': swift, 'identity': compiler}, 'signing': 'unsigned',
                 'modules': modules, 'framework_inspection': inspection, 'commands': commands,

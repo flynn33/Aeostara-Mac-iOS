@@ -30,7 +30,7 @@ enum NativeSliceContext {
         })
         let zero = [Int](repeating: 0, count: 9)
         let hash = try CanonicalJSON.hash(.array(zero.map { .number(.integer(String($0))) }))
-        let recognized = try AeostaraContract.AshState(stateID: "synthetic-recognized-zero", coordinates: zero, sourceReference: source, canonicalHash: hash)
+        let recognized = try AeostaraContract.AshState(stateID: "APS-REALM-000", coordinates: zero, sourceReference: source, canonicalHash: hash)
         return try SemanticContext(applicationScopeID: source, projectionSpec: projection,
                                    intentConstraints: IntentConstraintSet(applicationScopeID: source, pointers: pointers, sourceReferences: [source]),
                                    knownValidStates: KnownValidStateContext(applicationScopeID: source, recognizedStates: [recognized], sourceReferences: [source]),
@@ -76,16 +76,16 @@ final class NativeSemanticSliceTests: XCTestCase {
         let engine = NativeHealingEngine(context: try NativeSliceContext.make(), timestampProvider: { "2026-10-11T00:00:00Z" })
         let result = try engine.prepare(observed: document, desired: document)
         XCTAssertTrue(result.observedState.surfaceDifferences.isEmpty)
-        XCTAssertEqual(result.stateClass, .FAILED)
-        XCTAssertEqual(result.recoveryCategory, .ESCALATION_REQUIRED)
+        XCTAssertEqual(result.stateClass, .DEGRADED)
+        XCTAssertEqual(result.recoveryCategory, .FALLBACK_REQUIRED)
         XCTAssertFalse(result.dryRunResult.wouldMutate)
     }
 
-    func testCompatibleNormalizationUsesCanonicalCodeword() throws {
+    func testUniqueCorrectionUsesCanonicalCodeword() throws {
         let engine = NativeHealingEngine(context: try NativeSliceContext.make(), timestampProvider: { "2026-10-11T00:00:00Z" })
         let result = try engine.prepare(observed: NativeSliceContext.document([1,1,1,1,0,0,0,0,0]), desired: NativeSliceContext.document())
-        XCTAssertEqual(result.stateClass, .UNSTABLE)
-        XCTAssertEqual(result.recoveryCategory, .NORMALIZE_STATE)
+        XCTAssertEqual(result.stateClass, .CORRECTABLE)
+        XCTAssertEqual(result.recoveryCategory, .APPLY_CORRECTION)
         XCTAssertTrue(result.dryRunResult.wouldMutate)
         XCTAssertEqual(result.dryRunResult.recoveryPlan.recoverySteps[0].jsonMutationOperations.count, 4)
         XCTAssertEqual(result.dryRunResult.verificationPlan.expectedSemanticState.coordinates, [Int](repeating: 0, count: 9))

@@ -139,10 +139,10 @@ public final class NativeHealingEngine {
         do { observedHash = try CanonicalJSON.hash(observed); desiredHash = try CanonicalJSON.hash(desired) }
         catch {
             emit(.observe,.failed,fault:.invalidContract)
-            let failureLedger = try SemanticLedger(identity:context.knownValidStates.contextHash,time:timestampProvider())
+            let failureLedger = try SemanticLedger(identity:context.operationalContext.digest,time:timestampProvider())
             throw try failureLedger.failure((error as? CanonicalJSONError) == .unsupportedNumber ? .unsupportedCanonicalNumber : .malformedContract)
         }
-        let identity = try CanonicalJSON.hash(.object([JSONMember("observed", .string(observedHash)), JSONMember("desired", .string(desiredHash)), JSONMember("context", .string(context.knownValidStates.contextHash))]))
+        let identity = try CanonicalJSON.hash(.object([JSONMember("observed", .string(observedHash)), JSONMember("desired", .string(desiredHash)), JSONMember("context", .string(context.operationalContext.digest))]))
         let ledger = try SemanticLedger(identity: identity, time: timestampProvider())
         do {
             let observedReference = try AeostaraContract.JsonDocumentReference(documentID: "observed-" + observedHash, role: .OBSERVED, canonicalHash: observedHash, sourceReference: context.applicationScopeID)
@@ -164,8 +164,10 @@ public final class NativeHealingEngine {
             currentStage = .diagnose
             let targets = try eligibleTargets(observed: observedSnapshot, desired: desiredSnapshot, partialIntent: partialIntent)
             let binding = NativeAshBindingProvider(context: context)
-            let validity = try binding.diagnose(mapping.projectedState.coordinates, eligibleTargets: targets.map(\.coordinates))
-            let diagnosticReference = try ledger.append(kind: .STATE_VALIDITY, event: .DIAGNOSE, message: "Diagnosed canonical full-state orbit", rule: "ASH-ADMISSIBILITY-CLASSIFICATION-001",evidence:binding.diagnosticEvidence(validity,state:mapping.projectedState))
+            guard let mapped = mapping.projectedState else { throw SemanticInputFault.missingEvidence }
+            let validity = try binding.diagnose(mapped.coordinates, eligibleTargets: targets.map(\.coordinates),
+                                                runtime: contained ? .CONTAINED : .NORMAL)
+            let diagnosticReference = try ledger.append(kind: .STATE_VALIDITY, event: .DIAGNOSE, message: "Diagnosed canonical full-state orbit", rule: "ASH-ADMISSIBILITY-CLASSIFICATION-001",evidence:binding.diagnosticEvidence(validity,state:mapped))
             emit(.diagnose, .succeeded, items: 16)
             currentStage = .classify
             let stateClass = contained ? AeostaraContract.SystemStateClass.CONTAINED : (forcedFallback ? .DEGRADED : binding.classify(validity))
@@ -176,35 +178,42 @@ public final class NativeHealingEngine {
             emit(.recoverability, .succeeded)
             currentStage = .plan
             let envelope = ledger.diagnostics.first { $0.diagnosticID == diagnosticReference.diagnosticID }!
-            let validityDiagnostic = try AeostaraContract.StateValidityDiagnostic(stateValidityDiagnosticID: "validity-" + mapping.projectedState.canonicalHash,
-                                                                                  diagnosticEnvelope: envelope, admissibilityStatus: .init(rawValue: validity.admissibility.rawValue)!,
-                                                                                  normalizationStatus: validity.normalization, recoverabilityRelevance: category)
+            let validityDiagnostic = try NativeAshBindingProvider.structuralDiagnostic(state: mapped, envelope: envelope)
             let expectedState: AeostaraContract.AshState
             let steps: [AeostaraContract.RecoveryStep]
             let disposition: AeostaraContract.RecoveryPlan.PlanDispositionValue
             switch category {
             case .NO_ACTION:
-                expectedState = mapping.projectedState; steps = []; disposition = .NO_ACTION
-            case .NORMALIZE_STATE, .APPLY_CORRECTION:
-                let eligible = targets.filter { validity.recognizedInOrbit.contains($0.coordinates) }
-                guard let target = try selectTarget(eligible, proof: validity.knownCorrection) else { throw SemanticInputFault.intentIncompatible }
-                if validity.knownCorrection == nil && eligible.count > 1 {
-                    _ = try ledger.append(kind:.RECOVERY,event:.PLAN,message:"Equal one-codeword normalization candidates resolved by canonical bytes",evidence:.object([JSONMember("candidates",.array(eligible.map(\.jsonValue))),JSONMember("selected",target.jsonValue)]))
+                expectedState = mapped; steps = []; disposition = .NO_ACTION
+            case .TARGET_RESOLUTION_REQUIRED:
+                expectedState = mapped
+                steps = []
+                disposition = .TARGET_RESOLUTION_REQUIRED
+            case .APPLY_CORRECTION:
+                guard let proof = validity.knownCorrection,
+                      let target = targets.first(where: { $0.coordinates == proof.targetState }),
+                      try NativeAshBindingProvider.xor(mapped.coordinates, proof.codeword) == target.coordinates else {
+                    throw SemanticInputFault.intentIncompatible
                 }
                 expectedState = target
                 let operations = try materialize(target: target, observed: observedSnapshot, desired: desiredSnapshot, diagnostic: ledger.reference())
                 guard !operations.isEmpty else { throw SemanticInputFault.missingMaterialization }
-                steps = [try AeostaraContract.RecoveryStep(stepID: "step-" + target.canonicalHash, stepType: category == .NORMALIZE_STATE ? .NORMALIZE_STATE : .APPLY_CORRECTION,
+                steps = [try AeostaraContract.RecoveryStep(stepID: "step-" + target.canonicalHash, stepType: .APPLY_CORRECTION,
                                                            description: "Apply validated canonical target", jsonMutationOperations: operations, diagnosticReference: ledger.reference())]
                 disposition = .MUTATION_REQUIRED
             case .FALLBACK_REQUIRED:
-                guard let (_, target) = try binding.eligibleFallbacks(for: mapping.projectedState.coordinates, eligibleTargets: targets.map(\.coordinates)).first(where:{fallbackPolicyID == nil || $0.0.policyID == fallbackPolicyID}) else { throw SemanticInputFault.intentIncompatible }
+                guard let (_, target) = try binding.eligibleFallbacks(for: mapped.coordinates, eligibleTargets: targets.map(\.coordinates)).first(where:{fallbackPolicyID == nil || $0.0.policyID == fallbackPolicyID}) else {
+                    expectedState = mapped
+                    steps = []
+                    disposition = .ESCALATION_REQUIRED
+                    break
+                }
                 expectedState = target
                 let operations = try materialize(target: target, observed: observedSnapshot, desired: desiredSnapshot, diagnostic: ledger.reference())
                 steps = [try AeostaraContract.RecoveryStep(stepID: "fallback-" + target.canonicalHash, stepType: .SELECT_FALLBACK, description: "Registry selected fallback", jsonMutationOperations: operations, diagnosticReference: ledger.reference())]
                 disposition = operations.isEmpty ? .ESCALATION_REQUIRED : .MUTATION_REQUIRED
-            case .ESCALATION_REQUIRED, .CONTAINMENT_REQUIRED, .TERMINAL_NO_RECOVERY:
-                expectedState = mapping.projectedState; steps = []; disposition = category == .TERMINAL_NO_RECOVERY ? .TERMINAL : .ESCALATION_REQUIRED
+            case .EXTERNAL_ESCALATION_REQUIRED, .CONTAINMENT_ACTIVE, .TERMINAL_NO_RECOVERY:
+                expectedState = mapped; steps = []; disposition = category == .TERMINAL_NO_RECOVERY ? .TERMINAL : .ESCALATION_REQUIRED
             }
             let planReference = try ledger.append(kind: .RECOVERY, event: .PLAN, message: "Prepared non-mutating recovery and verification plans", rule: "ASH-RECOVERY-ACTION-001")
             var plannedDocument = observed
@@ -219,14 +228,18 @@ public final class NativeHealingEngine {
                 let postDifferences = try NativeSemanticProjector.surfaceDifferences(observed:post,desired:desiredSnapshot,diagnostic:planReference)
                 let postObserved = try AeostaraContract.ObservedSystemState(observedSystemStateID:"planned-" + plannedHash,documentReference:postReference,surfaceDifferences:postDifferences,diagnosticReference:planReference)
                 let postMapping = try NativeSemanticProjector(observed:post,desired:desiredSnapshot,context:context,diagnostic:planReference,diagnosticChains:[try ledger.diagnosticChain()]).project(observedState:postObserved,desiredIntent:desiredIntent,projectionSpec:context.projectionSpec)
-                guard postMapping.projectedState.coordinates == expectedState.coordinates,
-                      binding.classify(try binding.diagnose(postMapping.projectedState.coordinates,eligibleTargets:targets.map(\.coordinates))) == .STABLE else { throw SemanticInputFault.malformedEvidence }
+                guard let postState = postMapping.projectedState, postState.coordinates == expectedState.coordinates,
+                      binding.classify(try binding.diagnose(postState.coordinates,eligibleTargets:targets.map(\.coordinates))) == .STABLE else { throw SemanticInputFault.malformedEvidence }
+                if category == .APPLY_CORRECTION {
+                    guard try NativeAshBindingProvider.verifyCorrection(validity.assessment, context: context.operationalContext,
+                        observed: .string(NativeAshBindingProvider.signature(postState.coordinates))) else { throw SemanticInputFault.malformedEvidence }
+                }
                 for pointer in context.intentConstraints.pointers {
                     if partialIntent && pointer.resolve(in:desired) == nil { continue }
                     guard pointer.resolve(in:plannedDocument) == pointer.resolve(in:desired) else { throw SemanticInputFault.intentIncompatible }
                 }
             }
-            let planIdentity = try CanonicalJSON.hash(.object([JSONMember("observed", .string(observedHash)), JSONMember("target", expectedState.jsonValue), JSONMember("steps", .array(steps.map(\.jsonValue))), JSONMember("category", category.jsonValue)]))
+            let planIdentity = try CanonicalJSON.hash(.object([JSONMember("observed", .string(observedHash)), JSONMember("assessment", validity.assessment.jsonValue), JSONMember("target", expectedState.jsonValue), JSONMember("steps", .array(steps.map(\.jsonValue))), JSONMember("category", category.jsonValue)]))
             let plan = try AeostaraContract.RecoveryPlan(recoveryPlanID: "plan-" + planIdentity, planDisposition: disposition, diagnosticReference: planReference,
                                                        stateClass: stateClass, recoveryCategory: category, requiresPolicyGate: disposition == .MUTATION_REQUIRED,
                                                        requiresBackup: disposition == .MUTATION_REQUIRED, recoverySteps: steps, planHash: planIdentity, createdAt: ledger.time)
@@ -274,10 +287,6 @@ public final class NativeHealingEngine {
             required.append((index, distinct[0]))
         }
         return context.knownValidStates.recognizedStates.filter { state in required.allSatisfy { state.coordinates[$0.0] == $0.1 } }
-    }
-    private func selectTarget(_ targets: [AeostaraContract.AshState], proof: SpecificCorrectionProof?) throws -> AeostaraContract.AshState? {
-        if let proof { return targets.first { $0.coordinates == proof.targetState } }
-        return try targets.map { ($0, try ContractCoding.canonicalEncode($0)) }.sorted { $0.1.lexicographicallyPrecedes($1.1) }.first?.0
     }
     private func materialize(target: AeostaraContract.AshState, observed: JSONSnapshot, desired: JSONSnapshot,
                              diagnostic: AeostaraContract.DiagnosticReference) throws -> [AeostaraContract.JsonMutationOperation] {

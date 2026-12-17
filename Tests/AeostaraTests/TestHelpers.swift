@@ -92,7 +92,7 @@ enum LegacyTestContext {
             return binding.dimensionID == .b0 ? [MutationDraft(op:.replace,path:JSONPointer(tokens:[]),value:trusted)] : []
         })
         let zero = [Int](repeating:0,count:9),hash = try CanonicalJSON.hash(.array([JSONValue](repeating:.number(.integer("0")),count:9)))
-        let state = try AeostaraContract.AshState(stateID:"trusted-application-root",coordinates:zero,sourceReference:source,canonicalHash:hash)
+        let state = try AeostaraContract.AshState(stateID:"APS-REALM-000",coordinates:zero,sourceReference:source,canonicalHash:hash)
         return try SemanticContext(applicationScopeID:source,projectionSpec:spec,intentConstraints:IntentConstraintSet(applicationScopeID:source,pointers:[JSONPointer(tokens:[])],sourceReferences:[source]),knownValidStates:KnownValidStateContext(applicationScopeID:source,recognizedStates:[state],sourceReferences:[source]),mappingRules:MappingRuleRegistry([mapping]),transitions:TransitionRegistry([]),predicates:PredicateRuleRegistry([]),fallbackPolicies:FallbackPolicyRegistry([]),inputDiagnosticChains:[inputChain])
     }
     static func policies() throws -> NativePolicyRegistry {

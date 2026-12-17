@@ -8,6 +8,12 @@ Native resource validation rejects destinations outside the declared root, hard-
 
 Plans bind observed and desired canonical hashes before execution. Replacement checks the expected stored bytes. Verification re-observes actual content and semantic state. Rollback success requires exact restoration and verification; false, thrown, partial and wrong-byte restoration remain failures. Preserve the originating failure even when recovery fails.
 
-Fallback candidates require explicit applicability, known-valid recognition, validation and deterministic rank/policy ordering. A valid fallback may cross an orbit when the governing recovery policy authorizes it. Unavailable fallback moves to declared containment and then terminal safe halt when its obligations cannot be established. Contained instances permit only their declared restricted operations; they cannot resume arbitrary mutation. Reentrant execution and replayed/foreign preparation tokens fail.
+An unresolved choice among reachable targets blocks correction until the application supplies an explicit preference. For a degraded state the assessment uses one of three fallback policies.
 
-Source fault-injection tests exercise failure boundaries; final binary fixtures exercise the public consumer route. Neither establishes immunity to non-cooperating kernel-level races, device loss or every filesystem. See the coordinated guide for the actual tested cases and limits.
+- `FALLBACK-STATE-001` selects the lowest configured rank.
+- `FALLBACK-STATE-002` selects the latest verification sequence.
+- `FALLBACK-STATE-999` escalates directly to containment.
+
+The first two policies break ties by ascending realm ID. Reassess the selected candidate under the original context. The pure decision accepts `STABLE`, `CORRECTABLE` or `UNSTABLE`. A replacement can cross an orbit and carries no correction mask. Native writes require a registered stable candidate, applicable policy, confirmed intent, audit, backup and successful postchecks. Unavailable fallback moves to containment and then terminal safe halt when its obligations cannot be established. Contained instances permit only their declared restricted operations; they cannot resume arbitrary mutation. Reentrant execution and replayed/foreign preparation tokens fail.
+
+Source fault-injection tests and public binary consumer checks cover different failure boundaries. Neither establishes immunity to non-cooperating kernel-level races, device loss or every filesystem.

@@ -1,13 +1,16 @@
 {
   "schema_version": "1.0",
-  "sdk_version": "0.1.0-rc.1",
+  "sdk_version": "0.1.0-rc.2",
   "platform": "ios",
   "minimum_os": "16.0",
   "domain_module": "AeostaraDomain",
   "services_module": "AeostaraServices",
-  "base_commit": "774b981ef2267a41c1b1a59497b2b0746a86f32b",
-  "ash_commit": "e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+  "base_commit": "22cf8e5d15f8738ac39abfed1b0337fd135dd12a",
+  "ash_commit": "72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
   "signing": "unsigned",
   "release_profile": "lean",
-  "development_target_shipping": false
+  "development_target_shipping": false,
+  "ash_model_version": "1.1.0",
+  "codeword_set_id": "ash-model-1.1.0-aps-2.0.0-dev.1",
+  "codeword_sha256": "75e5d01a2a6909c36295a08733c2a89feb6dfd76944a75e3ec70fdbd20c6de65"
 }
