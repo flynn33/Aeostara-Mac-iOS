@@ -162,7 +162,7 @@ public enum AeostaraContract {
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["stateID", "coordinates", "sourceReference", "canonicalHash"])
-            try self.init(stateID: try ContractFields.string(try fields.required("stateID")), coordinates: try ContractFields.array(try fields.required("coordinates")).map { try ContractFields.integer($0) }, sourceReference: try ContractFields.string(try fields.required("sourceReference")), canonicalHash: try ContractFields.string(try fields.required("canonicalHash")))
+            try self.init(stateID: try ContractFields.string(try fields.required("stateID")), coordinates: try ContractFields.array(try fields.required("coordinates")).map { try ContractFields.apsInteger($0) }, sourceReference: try ContractFields.string(try fields.required("sourceReference")), canonicalHash: try ContractFields.string(try fields.required("canonicalHash")))
         }
         public var contractJSON: JSONValue {
             var members: [JSONMember] = []
@@ -385,7 +385,7 @@ public enum AeostaraContract {
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["codewordSetID", "codewords", "sourceReference", "canonicalHash"])
-            try self.init(codewordSetID: try ContractFields.string(try fields.required("codewordSetID")), codewords: try ContractFields.array(try fields.required("codewords")).map { try ContractFields.array($0).map { try ContractFields.integer($0) } }, sourceReference: try ContractFields.string(try fields.required("sourceReference")), canonicalHash: try ContractFields.string(try fields.required("canonicalHash")))
+            try self.init(codewordSetID: try ContractFields.string(try fields.required("codewordSetID")), codewords: try ContractFields.array(try fields.required("codewords")).map { try ContractFields.array($0).map { try ContractFields.apsInteger($0) } }, sourceReference: try ContractFields.string(try fields.required("sourceReference")), canonicalHash: try ContractFields.string(try fields.required("canonicalHash")))
         }
         public var contractJSON: JSONValue {
             var members: [JSONMember] = []
@@ -419,7 +419,7 @@ public enum AeostaraContract {
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["transformationID", "inputState", "codeword", "outputState", "diagnosticReference"])
-            try self.init(transformationID: try ContractFields.string(try fields.required("transformationID")), inputState: try AshState(contractJSON: try fields.required("inputState")), codeword: try ContractFields.array(try fields.required("codeword")).map { try ContractFields.integer($0) }, outputState: try AshState(contractJSON: try fields.required("outputState")), diagnosticReference: try DiagnosticReference(contractJSON: try fields.required("diagnosticReference")))
+            try self.init(transformationID: try ContractFields.string(try fields.required("transformationID")), inputState: try AshState(contractJSON: try fields.required("inputState")), codeword: try ContractFields.array(try fields.required("codeword")).map { try ContractFields.apsInteger($0) }, outputState: try AshState(contractJSON: try fields.required("outputState")), diagnosticReference: try DiagnosticReference(contractJSON: try fields.required("diagnosticReference")))
         }
         public var contractJSON: JSONValue {
             var members: [JSONMember] = []
@@ -1217,7 +1217,7 @@ public enum AeostaraContract {
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["ambiguityID", "dimensionID", "candidateValues", "evidence", "blockingRule", "diagnosticReference"])
-            try self.init(ambiguityID: try ContractFields.string(try fields.required("ambiguityID")), dimensionID: try DimensionID(contractJSON: try fields.required("dimensionID")), candidateValues: try ContractFields.array(try fields.required("candidateValues")).map { try ContractFields.integer($0) }, evidence: try ContractFields.array(try fields.required("evidence")).map { $0 }, blockingRule: try RuleReference(contractJSON: try fields.required("blockingRule")), diagnosticReference: try DiagnosticReference(contractJSON: try fields.required("diagnosticReference")))
+            try self.init(ambiguityID: try ContractFields.string(try fields.required("ambiguityID")), dimensionID: try DimensionID(contractJSON: try fields.required("dimensionID")), candidateValues: try ContractFields.array(try fields.required("candidateValues")).map { try ContractFields.apsInteger($0) }, evidence: try ContractFields.array(try fields.required("evidence")).map { $0 }, blockingRule: try RuleReference(contractJSON: try fields.required("blockingRule")), diagnosticReference: try DiagnosticReference(contractJSON: try fields.required("diagnosticReference")))
         }
         public var contractJSON: JSONValue {
             var members: [JSONMember] = []
@@ -1388,8 +1388,8 @@ public enum AeostaraContract {
                 let fields = try ContractFields(contractJSON, allowed: ["state", "evidence", "configured_rank", "verification_sequence"])
                 try self.init(state: ContractFields.string(fields.required("state")),
                               evidence: ContractFields.string(fields.required("evidence")),
-                              configuredRank: fields.optional("configured_rank").map(ContractFields.integer),
-                              verificationSequence: fields.optional("verification_sequence").map(ContractFields.integer))
+                              configuredRank: fields.optional("configured_rank").map(ContractFields.apsInteger),
+                              verificationSequence: fields.optional("verification_sequence").map(ContractFields.apsInteger))
             }
             public var contractJSON: JSONValue {
                 var members = [JSONMember("state", .string(state)), JSONMember("evidence", .string(evidence))]
@@ -2039,9 +2039,9 @@ public enum AeostaraContract {
             }
             public init(contractJSON: JSONValue) throws {
                 let fields = try ContractFields(contractJSON, allowed: ["bits", "state_signature", "realm_index", "realm_id", "orbit_id"])
-                try self.init(bits: ContractFields.array(fields.required("bits")).map(ContractFields.integer),
+                try self.init(bits: ContractFields.array(fields.required("bits")).map(ContractFields.apsInteger),
                               stateSignature: ContractFields.string(fields.required("state_signature")),
-                              realmIndex: ContractFields.integer(fields.required("realm_index")),
+                              realmIndex: ContractFields.apsInteger(fields.required("realm_index")),
                               realmID: ContractFields.string(fields.required("realm_id")),
                               orbitID: ContractFields.string(fields.required("orbit_id")))
             }
@@ -2312,11 +2312,11 @@ public enum AeostaraContract {
             try ContractFields.requireKeys(lineage, ["depth", "profile", "leafCount", "totalNodes", "leaves"])
             guard case .object(let members) = lineage else { throw CanonicalJSONError.invalidContract("TopologyPlan.lineage") }
             let fields = try ContractFields(lineage, allowed: members.map(\.name))
-            let depth = try ContractFields.integer(fields.required("depth"))
+            let depth = try ContractFields.apsInteger(fields.required("depth"))
             let leaves = try ContractFields.array(fields.required("leaves")).map(ContractFields.string)
             guard ["aps-structural-2.0", "ash-model-1.1.0"].contains(try ContractFields.string(fields.required("profile"))),
-                  !leaves.isEmpty, try ContractFields.integer(fields.required("leafCount")) == leaves.count,
-                  try ContractFields.integer(fields.required("totalNodes")) == nodes.count,
+                  !leaves.isEmpty, try ContractFields.apsInteger(fields.required("leafCount")) == leaves.count,
+                  try ContractFields.apsInteger(fields.required("totalNodes")) == nodes.count,
                   nodes.count == 1 ? (depth == 0 && edges.isEmpty) : (depth > 0 && !edges.isEmpty) else {
                 throw CanonicalJSONError.invalidContract("TopologyPlan lineage or edges")
             }
@@ -2529,6 +2529,14 @@ struct ContractFields {
     func optional(_ name: String) -> JSONValue? { members.first { $0.name.utf8.elementsEqual(name.utf8) }?.value }
     static func string(_ value: JSONValue) throws -> String { guard case .string(let v) = value else { throw CanonicalJSONError.invalidContract("string required") }; return v }
     static func nullableString(_ value: JSONValue) throws -> String? { if value == .null { return nil }; return try string(value) }
+    // APS distinguishes integer tokens from real tokens with the same mathematical value.
+    // The canonical parser represents integer -0 as 0. Decimal and exponent tokens stay real.
+    static func apsInteger(_ value: JSONValue) throws -> Int {
+        guard case .integer(let token) = value, let result = Int(token) else {
+            throw CanonicalJSONError.invalidContract("APS integer token required")
+        }
+        return result
+    }
     static func integer(_ value: JSONValue) throws -> Int { let v = try ContractInteger(contractJSON: value); guard let result = v.intValue else { throw CanonicalJSONError.invalidContract("integer required") }; return result }
     static func boolean(_ value: JSONValue) throws -> Bool { guard case .bool(let v) = value else { throw CanonicalJSONError.invalidContract("boolean required") }; return v }
     static func array(_ value: JSONValue) throws -> [JSONValue] { guard case .array(let v) = value else { throw CanonicalJSONError.invalidContract("array required") }; return v }

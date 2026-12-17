@@ -819,7 +819,7 @@ final class NativeSemanticTests: XCTestCase {
         let bits = [JSONValue.real("1.0")] + [JSONValue](repeating: .real("0.0"), count: 8)
         let hash = try JSONValue.array([.integer("1")] + [JSONValue](repeating: .integer("0"), count: 8)).canonicalHash()
         let raw = JSONValue.object([JSONMember("stateID", .string("APS-REALM-256")), JSONMember("coordinates", .array(bits)), JSONMember("sourceReference", .string("fixture")), JSONMember("canonicalHash", .string(hash))])
-        XCTAssertEqual(try AeostaraContract.AshState(contractJSON: raw).coordinates, [1,0,0,0,0,0,0,0,0])
+        XCTAssertThrowsError(try AeostaraContract.AshState(contractJSON: raw))
         XCTAssertThrowsError(try ContractInteger(contractJSON: .real("1.5")))
         XCTAssertThrowsError(try ContractInteger(contractJSON: .bool(true)))
         XCTAssertEqual(try ContractInteger(contractJSON: .real("9007199254740993.0")).description, "9007199254740993")

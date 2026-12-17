@@ -339,7 +339,7 @@ extension NativeAshBindingProvider {
             try validateState(seed); try validateState(normalized)
             let source = try AeostaraContract.RealmIdentity(contractJSON: rawSource), destination = try AeostaraContract.RealmIdentity(contractJSON: rawDestination)
             let tree = try AeostaraContract.TopologyPlan(contractJSON: rawTopology); try validateState(tree.rootState)
-            let known = try rawKnown.map { raw -> [Int] in guard case .array(let values) = raw else { throw ProjectionProblem.invalidContext }; return try values.map(ContractFields.integer) }
+            let known = try rawKnown.map { raw -> [Int] in guard case .array(let values) = raw else { throw ProjectionProblem.invalidContext }; return try values.map(ContractFields.apsInteger) }
             guard known.contains(normalized.coordinates), known.contains(tree.rootState.coordinates),
                   (try orbit(of: seed.coordinates)).contains(normalized.coordinates), source.stateReference == Self.signature(normalized.coordinates),
                   source.encoding == "F2^9-binary-vector", source.realmID == normalized.stateID,

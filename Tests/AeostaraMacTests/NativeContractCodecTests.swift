@@ -87,6 +87,45 @@ final class NativeContractCodecTests: XCTestCase {
         try check(AeostaraContract.VerificationResult.self, "VerificationResult")
     }
 
+    func testAPSRequiresIntegerTokensBeforeCheckingDigestsAndCorrectionProofs() throws {
+        func verify<T: ContractValue>(_ type: T.Type, _ name: String, _ pointer: String, _ token: String) throws {
+            let raw = try JSONValue.parse(fixture(name))
+            let changed = try raw.applying(.init(op: .replace, pointer: pointer, value: .real(token)))
+            XCTAssertThrowsError(try T(contractJSON: changed), pointer)
+            XCTAssertThrowsError(try ContractCoding.canonicalDecode(type, from: changed.canonicalData()), pointer)
+        }
+        try verify(AeostaraContract.StateAssessment.self, "StateAssessment", "/state/bits/0", "1.0")
+        try verify(AeostaraContract.StateAssessment.self, "StateAssessment", "/state/realm_index", "305.0")
+        try verify(AeostaraContract.CanonicalCodewordSet.self, "CanonicalCodewordSet", "/codewords/9/0", "1.0")
+        try verify(AeostaraContract.CodewordTransformation.self, "CodewordTransformation", "/codeword/0", "1.0")
+        try verify(AeostaraContract.AshState.self, "AshState", "/coordinates/0", "-0.0")
+        try verify(AeostaraContract.MappingAmbiguity.self, "MappingAmbiguity", "/candidateValues/0", "0.0")
+        try verify(AeostaraContract.TopologyPlan.self, "TopologyPlan", "/lineage/depth", "1.0")
+
+        // Exercise raw tokens without canonicalizing the spelling before admission.
+        let raw = try JSONValue.parse(fixture("StateAssessment")).canonicalText()
+        let prefix = #""bits":[1,0,"#
+        XCTAssertTrue(raw.contains(prefix))
+        for token in ["1.0", "10e-1", "1E+0", "true", #""1""#] {
+            let altered = raw.replacingOccurrences(of: prefix, with: "\"bits\":[\(token),0,")
+            XCTAssertThrowsError(try ContractCoding.canonicalDecode(AeostaraContract.StateAssessment.self, from: Data(altered.utf8)), token)
+        }
+        let zero = raw.replacingOccurrences(of: prefix, with: #""bits":[1,-0,"#)
+        let admitted = try ContractCoding.canonicalDecode(AeostaraContract.StateAssessment.self, from: Data(zero.utf8))
+        XCTAssertEqual(try admitted.contractJSON.canonicalText(), raw)
+
+        for key in ["configured_rank", "verification_sequence"] {
+            func candidate(_ token: String) throws -> AeostaraContract.OperationalContext.Candidate {
+                let source = #"{"state":"000000000","evidence":"test","\#(key)":\#(token)}"#
+                return try ContractCoding.canonicalDecode(AeostaraContract.OperationalContext.Candidate.self, from: Data(source.utf8))
+            }
+            XCTAssertEqual(try candidate("-0"), try candidate("0"))
+            for token in ["1.0", "-0.0", "0e0", "10e-1", "false", "-1"] {
+                XCTAssertThrowsError(try candidate(token), key + " " + token)
+            }
+        }
+    }
+
     func testCanonicalMasksAgreeWithRuntimeAndRejectOldCoordinateOrder() throws {
         let code = try ContractCoding.canonicalDecode(AeostaraContract.CanonicalCodewordSet.self, from: fixture("CanonicalCodewordSet"))
         XCTAssertEqual(code.codewords, NativeAshBindingProvider.codewords)
