@@ -6,25 +6,27 @@
   "native_sources": {
     "macos": {
       "branch": "platform/macos",
-      "commit": "5503c7f6235339e515df240e2d9c65600164043c",
+      "commit": "b98e76dd596254a84a35672c5f54d743b5a0312a",
       "config_sha256": "beceb63125d2cd0da2fb67f9b96b7cb9ab8eed17996e7cbacc917141543d6c5a",
       "source_tests_passed": {
-        "debug": 134,
-        "release": 133
+        "debug": 135,
+        "release": 134
       },
       "swiftpm_release_build": "passed on macOS host",
-      "xcframework": "pending"
+      "xcframework": "pending",
+      "host_swiftinterface_client": "passed"
     },
     "ios": {
       "branch": "platform/ios",
-      "commit": "96f29a2476b2ec22638960ce56c7107ece042c54",
+      "commit": "05cf75da508d356fa2435dedf931b759e8385268",
       "config_sha256": "80663b159077462379737faa7e19fb9599f5ca77cfc1cd73e9aebe0af6f15730",
       "source_tests_passed": {
         "debug": 135,
         "release": 131
       },
       "swiftpm_release_build": "passed on macOS host",
-      "xcframework": "pending"
+      "xcframework": "pending",
+      "host_swiftinterface_client": "passed"
     }
   },
   "authorities": {
