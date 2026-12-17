@@ -1,28 +1,84 @@
 {
-  "topologyID": "topologyplan-topologyid",
+  "topologyID": "aps-structural-2.0/APS-REALM-305/1",
   "rootState": {
-    "stateID": "ash-state-stable",
+    "stateID": "APS-REALM-305",
     "coordinates": [
+      1,
+      0,
+      0,
+      1,
+      1,
       0,
       0,
       0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
+      1
     ],
     "sourceReference": "specs/ash_baseline/ash_state_space_binding.md",
-    "canonicalHash": "ff784047beb4e8645d7fb6484b65579af3b6fb4c49459eabe9b047298321f714"
+    "canonicalHash": "3119a289165ab6fb958fd2cca39d64982b13e90db2666a7de117250d3a892a5d"
   },
   "nodes": [
-    {}
+    {
+      "path": "R",
+      "node_id": "APS-NODE-R",
+      "parent_path": null,
+      "depth": 0,
+      "generation_ordinal": 0,
+      "global_ordinal": 0,
+      "is_leaf": false
+    },
+    {
+      "path": "R/C",
+      "node_id": "APS-NODE-R.C",
+      "parent_path": "R",
+      "depth": 1,
+      "generation_ordinal": 0,
+      "global_ordinal": 1,
+      "is_leaf": true
+    },
+    {
+      "path": "R/P",
+      "node_id": "APS-NODE-R.P",
+      "parent_path": "R",
+      "depth": 1,
+      "generation_ordinal": 1,
+      "global_ordinal": 2,
+      "is_leaf": true
+    },
+    {
+      "path": "R/N",
+      "node_id": "APS-NODE-R.N",
+      "parent_path": "R",
+      "depth": 1,
+      "generation_ordinal": 2,
+      "global_ordinal": 3,
+      "is_leaf": true
+    }
   ],
   "edges": [
-    {}
+    {
+      "from": "R",
+      "to": "R/C"
+    },
+    {
+      "from": "R",
+      "to": "R/P"
+    },
+    {
+      "from": "R",
+      "to": "R/N"
+    }
   ],
-  "lineage": {},
+  "lineage": {
+    "depth": 1,
+    "profile": "aps-structural-2.0",
+    "leafCount": 3,
+    "totalNodes": 4,
+    "leaves": [
+      "R/C",
+      "R/P",
+      "R/N"
+    ]
+  },
   "diagnosticReferences": [
     {
       "diagnosticID": "diagnostic-state-validity-root",

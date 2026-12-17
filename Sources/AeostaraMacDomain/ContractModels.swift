@@ -16,41 +16,66 @@ public enum ContractCoding {
 }
 
 public enum AeostaraContract {
-    // Frozen schema AdmissibilityResult.schema.json sha256=3a76cdea67999665270d9717202a88b3ee047cdbe596fb2c2f8fcc18a3f6e80d
+    // Frozen schema AdmissibilityResult.schema.json sha256=72ad7dd893ccbc9f821a5de9a58ba42765e27e711e804daf4973a16d66ddbc36
     public struct AdmissibilityResult: ContractValue, Equatable {
-        public static func == (lhs: AdmissibilityResult, rhs: AdmissibilityResult) -> Bool { lhs.contractJSON == rhs.contractJSON }
-        public let resultID: String
-        public let stateReference: String
+        public static func == (lhs: Self, rhs: Self) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public enum Status: String, ContractValue {
-            case valid = "VALID"
-            case transformationCompatible = "TRANSFORMATION_COMPATIBLE"
-            case transformationIncompatible = "TRANSFORMATION_INCOMPATIBLE"
-            case unclassified = "UNCLASSIFIED"
-            public init(contractJSON: JSONValue) throws { guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else { throw CanonicalJSONError.invalidContract("AdmissibilityResult.status") }; self = value }
+            case wellFormedRealm = "WELL_FORMED_REALM"
+            case malformedInput = "MALFORMED_INPUT"
+            public init(contractJSON: JSONValue) throws {
+                guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else {
+                    throw CanonicalJSONError.invalidContract("Status")
+                }
+                self = value
+            }
             public var contractJSON: JSONValue { .string(rawValue) }
         }
+        public enum InputStatus: String, ContractValue {
+            case wellFormed = "WELL_FORMED"
+            case malformed = "MALFORMED"
+            public init(contractJSON: JSONValue) throws {
+                guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else {
+                    throw CanonicalJSONError.invalidContract("InputStatus")
+                }
+                self = value
+            }
+            public var contractJSON: JSONValue { .string(rawValue) }
+        }
+        public let resultID: String
+        public let stateReference: String?
         public let status: Status
-        public let orbitReference: String
+        public let orbitReference: String?
         public let diagnosticReference: DiagnosticReference
-        public init(resultID: String, stateReference: String, status: Status, orbitReference: String, diagnosticReference: DiagnosticReference) throws {
+        public let inputStatus: InputStatus
+        public init(resultID: String, stateReference: String?, status: Status, orbitReference: String?, diagnosticReference: DiagnosticReference, inputStatus: InputStatus) throws {
+            try ContractFields.validateRealm(inputStatus, status, stateReference, orbitReference)
             self.resultID = resultID
             self.stateReference = stateReference
             self.status = status
             self.orbitReference = orbitReference
             self.diagnosticReference = diagnosticReference
+            self.inputStatus = inputStatus
         }
         public init(contractJSON: JSONValue) throws {
-            let fields = try ContractFields(contractJSON, allowed: ["resultID", "stateReference", "status", "orbitReference", "diagnosticReference"])
-            try self.init(resultID: try ContractFields.string(try fields.required("resultID")), stateReference: try ContractFields.string(try fields.required("stateReference")), status: try Status(contractJSON: try fields.required("status")), orbitReference: try ContractFields.string(try fields.required("orbitReference")), diagnosticReference: try DiagnosticReference(contractJSON: try fields.required("diagnosticReference")))
+            let fields = try ContractFields(contractJSON, allowed: ["resultID", "stateReference", "status", "orbitReference", "diagnosticReference", "inputStatus"])
+            try self.init(
+                resultID: ContractFields.string(fields.required("resultID")),
+                stateReference: ContractFields.nullableString(fields.required("stateReference")),
+                status: Status(contractJSON: fields.required("status")),
+                orbitReference: ContractFields.nullableString(fields.required("orbitReference")),
+                diagnosticReference: DiagnosticReference(contractJSON: fields.required("diagnosticReference")),
+                inputStatus: InputStatus(contractJSON: fields.required("inputStatus"))
+            )
         }
         public var contractJSON: JSONValue {
-            var members: [JSONMember] = []
-            members.append(JSONMember("resultID", .string(resultID)))
-            members.append(JSONMember("stateReference", .string(stateReference)))
-            members.append(JSONMember("status", status.contractJSON))
-            members.append(JSONMember("orbitReference", .string(orbitReference)))
-            members.append(JSONMember("diagnosticReference", diagnosticReference.contractJSON))
-            return .object(members)
+            .object([
+                JSONMember("resultID", .string(resultID)),
+                JSONMember("stateReference", stateReference.map(JSONValue.string) ?? .null),
+                JSONMember("status", status.contractJSON),
+                JSONMember("orbitReference", orbitReference.map(JSONValue.string) ?? .null),
+                JSONMember("diagnosticReference", diagnosticReference.contractJSON),
+                JSONMember("inputStatus", inputStatus.contractJSON)
+            ])
         }
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
@@ -118,7 +143,7 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema AshState.schema.json sha256=27657d88d336290c6e291e22b0899d204ec0151f726b83703684ba61fc8056d4
+    // Frozen schema AshState.schema.json sha256=98aa1d368050eed138a5f929e53fb0ec2b14a8ae5a38a92e93dd0688ddd0e6ca
     public struct AshState: ContractValue, Equatable {
         public static func == (lhs: AshState, rhs: AshState) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let stateID: String
@@ -130,8 +155,10 @@ public enum AeostaraContract {
             self.coordinates = coordinates
             self.sourceReference = sourceReference
             self.canonicalHash = canonicalHash
-            guard coordinates.count >= 9 && coordinates.count <= 9 else { throw CanonicalJSONError.invalidContract("AshState.coordinates array bounds") }
-            for item in coordinates { guard [0,1].contains(item) else { throw CanonicalJSONError.invalidContract("AshState.coordinates[] enum") } }
+            guard stateID == (try NativeAshBindingProvider.realmID(coordinates)),
+                  canonicalHash == (try JSONValue.array(coordinates.map { .integer(String($0)) }).canonicalHash()) else {
+                throw CanonicalJSONError.invalidContract("AshState identity or coordinate digest")
+            }
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["stateID", "coordinates", "sourceReference", "canonicalHash"])
@@ -336,7 +363,7 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema CanonicalCodewordSet.schema.json sha256=a3be7b22885d150d4aee8e4ca48bdca1c7f60eaada3793b6da972a0423f3d3a7
+    // Frozen schema CanonicalCodewordSet.schema.json sha256=d379587722017564e5cea92e9bc5aa5aa66cd39a3f1e5e2d05b0da2b285b3c85
     public struct CanonicalCodewordSet: ContractValue, Equatable {
         public static func == (lhs: CanonicalCodewordSet, rhs: CanonicalCodewordSet) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let codewordSetID: String
@@ -348,8 +375,13 @@ public enum AeostaraContract {
             self.codewords = codewords
             self.sourceReference = sourceReference
             self.canonicalHash = canonicalHash
-            guard codewords.count >= 16 && codewords.count <= 16 else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords array bounds") }
-            for item in codewords { guard item.count >= 9 && item.count <= 9 else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords[] array bounds") }; for item in item { guard [0,1].contains(item) else { throw CanonicalJSONError.invalidContract("CanonicalCodewordSet.codewords[][] enum") } } }
+            guard codewordSetID == "ash-model-1.1.0-aps-2.0.0-dev.1",
+                  sourceReference == "specs/ash_baseline/canonical_codeword_set_binding.md",
+                  codewords == NativeAshBindingProvider.codewords,
+                  canonicalHash == "75e5d01a2a6909c36295a08733c2a89feb6dfd76944a75e3ec70fdbd20c6de65",
+                  canonicalHash == (try JSONValue.array(codewords.map { .array($0.map { .integer(String($0)) }) }).canonicalHash()) else {
+                throw CanonicalJSONError.invalidContract("CanonicalCodewordSet binding")
+            }
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["codewordSetID", "codewords", "sourceReference", "canonicalHash"])
@@ -366,7 +398,7 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema CodewordTransformation.schema.json sha256=c880dd20d907dc420af1559501af5e48258619963c587703366177f095cbb056
+    // Frozen schema CodewordTransformation.schema.json sha256=afb38c8338efd0f19e2fb0e4bf4c0751f7c41162d014f472df32ff589bc1efa9
     public struct CodewordTransformation: ContractValue, Equatable {
         public static func == (lhs: CodewordTransformation, rhs: CodewordTransformation) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let transformationID: String
@@ -380,8 +412,10 @@ public enum AeostaraContract {
             self.codeword = codeword
             self.outputState = outputState
             self.diagnosticReference = diagnosticReference
-            guard codeword.count >= 9 && codeword.count <= 9 else { throw CanonicalJSONError.invalidContract("CodewordTransformation.codeword array bounds") }
-            for item in codeword { guard [0,1].contains(item) else { throw CanonicalJSONError.invalidContract("CodewordTransformation.codeword[] enum") } }
+            guard NativeAshBindingProvider.codewords.contains(codeword),
+                  zip(inputState.coordinates, outputState.coordinates).map({ $0 ^ $1 }) == codeword else {
+                throw CanonicalJSONError.invalidContract("CodewordTransformation mask or XOR")
+            }
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["transformationID", "inputState", "codeword", "outputState", "diagnosticReference"])
@@ -821,40 +855,66 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema FallbackDecision.schema.json sha256=84fe0cab2c9b49dfa7cf13f13ade825fb10a1ee318d0d69d8d5b5f6ddaae26d5
+    // Frozen schema FallbackDecision.schema.json sha256=0ae0154b83ad6f25202a9bb68928348e776d862a19fac52d9cc48314908eadb0
     public struct FallbackDecision: ContractValue, Equatable {
-        public static func == (lhs: FallbackDecision, rhs: FallbackDecision) -> Bool { lhs.contractJSON == rhs.contractJSON }
-        public let fallbackDecisionID: String
-        public let registryReference: String
-        public let selectedCandidateID: String
+        public static func == (lhs: Self, rhs: Self) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public enum Status: String, ContractValue {
-            case selected = "SELECTED"
-            case unavailable = "UNAVAILABLE"
-            case blocked = "BLOCKED"
-            public init(contractJSON: JSONValue) throws { guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else { throw CanonicalJSONError.invalidContract("FallbackDecision.status") }; self = value }
+            case recoveredViaFallbackReplacement = "RECOVERED_VIA_FALLBACK_REPLACEMENT"
+            case escalateToContainment = "ESCALATE_TO_CONTAINMENT"
+            public init(contractJSON: JSONValue) throws {
+                guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else {
+                    throw CanonicalJSONError.invalidContract("Status")
+                }
+                self = value
+            }
             public var contractJSON: JSONValue { .string(rawValue) }
         }
+        public let fallbackDecisionID: String
+        public let registryReference: String
+        public let selectedCandidateID: String?
         public let status: Status
         public let diagnosticReference: DiagnosticReference
-        public init(fallbackDecisionID: String, registryReference: String, selectedCandidateID: String, status: Status, diagnosticReference: DiagnosticReference) throws {
+        public let reassessment: SystemStateClass?
+        public init(fallbackDecisionID: String, registryReference: String, selectedCandidateID: String?, status: Status, diagnosticReference: DiagnosticReference, reassessment: SystemStateClass?) throws {
+            guard ContractFields.fallbackIDs.contains(registryReference) else { throw CanonicalJSONError.invalidContract("FallbackDecision.registryReference") }
+            switch status {
+            case .recoveredViaFallbackReplacement:
+                guard registryReference != "FALLBACK-STATE-999", let selectedCandidateID,
+                      selectedCandidateID.hasPrefix("APS-REALM-"), let index = Int(selectedCandidateID.suffix(3)),
+                      (0...511).contains(index), selectedCandidateID == String(format: "APS-REALM-%03d", index),
+                      let reassessment, [.stable, .unstable, .correctable].contains(reassessment) else {
+                    throw CanonicalJSONError.invalidContract("FallbackDecision.replacement")
+                }
+            case .escalateToContainment:
+                guard selectedCandidateID == nil else { throw CanonicalJSONError.invalidContract("FallbackDecision.selectedCandidateID") }
+            }
             self.fallbackDecisionID = fallbackDecisionID
             self.registryReference = registryReference
             self.selectedCandidateID = selectedCandidateID
             self.status = status
             self.diagnosticReference = diagnosticReference
+            self.reassessment = reassessment
         }
         public init(contractJSON: JSONValue) throws {
-            let fields = try ContractFields(contractJSON, allowed: ["fallbackDecisionID", "registryReference", "selectedCandidateID", "status", "diagnosticReference"])
-            try self.init(fallbackDecisionID: try ContractFields.string(try fields.required("fallbackDecisionID")), registryReference: try ContractFields.string(try fields.required("registryReference")), selectedCandidateID: try ContractFields.string(try fields.required("selectedCandidateID")), status: try Status(contractJSON: try fields.required("status")), diagnosticReference: try DiagnosticReference(contractJSON: try fields.required("diagnosticReference")))
+            let fields = try ContractFields(contractJSON, allowed: ["fallbackDecisionID", "registryReference", "selectedCandidateID", "status", "diagnosticReference", "reassessment"])
+            try self.init(
+                fallbackDecisionID: ContractFields.string(fields.required("fallbackDecisionID")),
+                registryReference: ContractFields.string(fields.required("registryReference")),
+                selectedCandidateID: ContractFields.nullableString(fields.required("selectedCandidateID")),
+                status: Status(contractJSON: fields.required("status")),
+                diagnosticReference: DiagnosticReference(contractJSON: fields.required("diagnosticReference")),
+                reassessment: ContractFields.nullable(SystemStateClass.self, fields.required("reassessment"))
+            )
         }
         public var contractJSON: JSONValue {
-            var members: [JSONMember] = []
-            members.append(JSONMember("fallbackDecisionID", .string(fallbackDecisionID)))
-            members.append(JSONMember("registryReference", .string(registryReference)))
-            members.append(JSONMember("selectedCandidateID", .string(selectedCandidateID)))
-            members.append(JSONMember("status", status.contractJSON))
-            members.append(JSONMember("diagnosticReference", diagnosticReference.contractJSON))
-            return .object(members)
+            .object([
+                JSONMember("fallbackDecisionID", .string(fallbackDecisionID)),
+                JSONMember("registryReference", .string(registryReference)),
+                JSONMember("selectedCandidateID", selectedCandidateID.map(JSONValue.string) ?? .null),
+                JSONMember("status", status.contractJSON),
+                JSONMember("diagnosticReference", diagnosticReference.contractJSON),
+                JSONMember("reassessment", reassessment?.contractJSON ?? .null)
+            ])
         }
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
@@ -1172,7 +1232,7 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema MappingResult.schema.json sha256=150035c35bf157f1f97fa9afc2a4b81bd96b2a91c84b68a0afca04d04fe179ca
+    // Frozen schema MappingResult.schema.json sha256=7efd92c7786253e28375118f5d64e47161a86b8f562e557fccb4fc67ddc3382b
     public struct MappingResult: ContractValue, Equatable {
         public static func == (lhs: MappingResult, rhs: MappingResult) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let mappingResultID: String
@@ -1185,30 +1245,33 @@ public enum AeostaraContract {
             public var contractJSON: JSONValue { .string(rawValue) }
         }
         public let status: Status
-        public let projectedState: AshState
+        public let projectedState: AshState?
         public let dimensionBindings: [SemanticDimensionBinding]
         public let ambiguities: [MappingAmbiguity]
         public let diagnosticReferences: [DiagnosticReference]
-        public init(mappingResultID: String, status: Status, projectedState: AshState, dimensionBindings: [SemanticDimensionBinding], ambiguities: [MappingAmbiguity], diagnosticReferences: [DiagnosticReference]) throws {
+        public init(mappingResultID: String, status: Status, projectedState: AshState?, dimensionBindings: [SemanticDimensionBinding], ambiguities: [MappingAmbiguity], diagnosticReferences: [DiagnosticReference]) throws {
             self.mappingResultID = mappingResultID
             self.status = status
             self.projectedState = projectedState
             self.dimensionBindings = dimensionBindings
             self.ambiguities = ambiguities
             self.diagnosticReferences = diagnosticReferences
-            guard dimensionBindings.count >= 9 && dimensionBindings.count <= 9 else { throw CanonicalJSONError.invalidContract("MappingResult.dimensionBindings array bounds") }
-            guard ambiguities.count >= 0 else { throw CanonicalJSONError.invalidContract("MappingResult.ambiguities array bounds") }
+            guard dimensionBindings.map({ $0.dimensionID.rawValue }) == (0..<9).map({ "b" + String($0) }),
+                  (status == .mapped) == (projectedState != nil),
+                  status != .mapped || ambiguities.isEmpty, status != .ambiguous || !ambiguities.isEmpty else {
+                throw CanonicalJSONError.invalidContract("MappingResult dimensions, status or projection")
+            }
             guard diagnosticReferences.count >= 1 else { throw CanonicalJSONError.invalidContract("MappingResult.diagnosticReferences array bounds") }
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["mappingResultID", "status", "projectedState", "dimensionBindings", "ambiguities", "diagnosticReferences"])
-            try self.init(mappingResultID: try ContractFields.string(try fields.required("mappingResultID")), status: try Status(contractJSON: try fields.required("status")), projectedState: try AshState(contractJSON: try fields.required("projectedState")), dimensionBindings: try ContractFields.array(try fields.required("dimensionBindings")).map { try SemanticDimensionBinding(contractJSON: $0) }, ambiguities: try ContractFields.array(try fields.required("ambiguities")).map { try MappingAmbiguity(contractJSON: $0) }, diagnosticReferences: try ContractFields.array(try fields.required("diagnosticReferences")).map { try DiagnosticReference(contractJSON: $0) })
+            try self.init(mappingResultID: try ContractFields.string(try fields.required("mappingResultID")), status: try Status(contractJSON: try fields.required("status")), projectedState: try fields.optional("projectedState").map(AshState.init(contractJSON:)), dimensionBindings: try ContractFields.array(try fields.required("dimensionBindings")).map { try SemanticDimensionBinding(contractJSON: $0) }, ambiguities: try ContractFields.array(try fields.required("ambiguities")).map { try MappingAmbiguity(contractJSON: $0) }, diagnosticReferences: try ContractFields.array(try fields.required("diagnosticReferences")).map { try DiagnosticReference(contractJSON: $0) })
         }
         public var contractJSON: JSONValue {
             var members: [JSONMember] = []
             members.append(JSONMember("mappingResultID", .string(mappingResultID)))
             members.append(JSONMember("status", status.contractJSON))
-            members.append(JSONMember("projectedState", projectedState.contractJSON))
+            if let projectedState { members.append(JSONMember("projectedState", projectedState.contractJSON)) }
             members.append(JSONMember("dimensionBindings", .array(dimensionBindings.map { $0.contractJSON })))
             members.append(JSONMember("ambiguities", .array(ambiguities.map { $0.contractJSON })))
             members.append(JSONMember("diagnosticReferences", .array(diagnosticReferences.map { $0.contractJSON })))
@@ -1301,6 +1364,120 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
+    // Frozen schema OperationalContext.schema.json sha256=f650d1a890faec0df1a6bb21c0908e7acdefed9e781a6ade832ee1963c5d1703
+    public struct OperationalContext: ContractValue, Equatable {
+        public struct Candidate: ContractValue, Equatable {
+            public let state: String
+            public let evidence: String
+            public let configuredRank: Int?
+            public let verificationSequence: Int?
+
+            public init(state: String, evidence: String, configuredRank: Int? = nil, verificationSequence: Int? = nil) throws {
+                _ = try ContractFields.bits(state)
+                guard evidence.contains(where: { !$0.isWhitespace }),
+                      (configuredRank == nil) != (verificationSequence == nil),
+                      let order = configuredRank ?? verificationSequence, order >= 0 else {
+                    throw CanonicalJSONError.invalidContract("OperationalContext candidate evidence or order")
+                }
+                self.state = state
+                self.evidence = evidence
+                self.configuredRank = configuredRank
+                self.verificationSequence = verificationSequence
+            }
+            public init(contractJSON: JSONValue) throws {
+                let fields = try ContractFields(contractJSON, allowed: ["state", "evidence", "configured_rank", "verification_sequence"])
+                try self.init(state: ContractFields.string(fields.required("state")),
+                              evidence: ContractFields.string(fields.required("evidence")),
+                              configuredRank: fields.optional("configured_rank").map(ContractFields.integer),
+                              verificationSequence: fields.optional("verification_sequence").map(ContractFields.integer))
+            }
+            public var contractJSON: JSONValue {
+                var members = [JSONMember("state", .string(state)), JSONMember("evidence", .string(evidence))]
+                if let configuredRank { members.append(JSONMember("configured_rank", .integer(String(configuredRank)))) }
+                if let verificationSequence { members.append(JSONMember("verification_sequence", .integer(String(verificationSequence)))) }
+                return .object(members)
+            }
+            public static func == (lhs: Self, rhs: Self) -> Bool { lhs.contractJSON == rhs.contractJSON }
+            public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
+            public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
+        }
+
+        public struct FallbackPolicy: ContractValue, Equatable {
+            public let policyID: String
+            public let candidates: [Candidate]
+
+            public init(policyID: String, candidates: [Candidate]) throws {
+                guard ContractFields.fallbackIDs.contains(policyID),
+                      Set(candidates.map(\.state)).count == candidates.count,
+                      candidates.allSatisfy({ row in
+                          (policyID == "FALLBACK-STATE-001" && row.configuredRank != nil) ||
+                          (policyID == "FALLBACK-STATE-002" && row.verificationSequence != nil)
+                      }) else {
+                    throw CanonicalJSONError.invalidContract("OperationalContext fallback policy")
+                }
+                self.policyID = policyID
+                self.candidates = candidates
+            }
+            public init(contractJSON: JSONValue) throws {
+                let fields = try ContractFields(contractJSON, allowed: ["policy_id", "candidates"])
+                try self.init(policyID: ContractFields.string(fields.required("policy_id")),
+                              candidates: ContractFields.array(fields.required("candidates")).map(Candidate.init(contractJSON:)))
+            }
+            public var contractJSON: JSONValue {
+                .object([JSONMember("policy_id", .string(policyID)), JSONMember("candidates", .array(candidates.map(\.contractJSON)))])
+            }
+            public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
+            public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
+        }
+
+        public let contextID: String
+        public let allowedStableStates: [String]
+        public let preferredState: String?
+        public let fallbackPolicyInstance: FallbackPolicy
+
+        // The context digest includes these profile fields even for contexts constructed in Swift.
+        private static let profile = [
+            JSONMember("context_version", .string("1")),
+            JSONMember("registry_versions", .object([JSONMember("aps", .string("2.0"))])),
+            JSONMember("propagation_risk_policy", .string("block")),
+            JSONMember("containment_policy", .string("restrict")),
+            JSONMember("halt_policy", .string("terminal"))
+        ]
+        public init(contextID: String, allowedStableStates: [String], preferredState: String?, fallbackPolicyInstance: FallbackPolicy) throws {
+            guard contextID.contains(where: { !$0.isWhitespace }), !allowedStableStates.isEmpty,
+                  Set(allowedStableStates).count == allowedStableStates.count,
+                  preferredState.map(allowedStableStates.contains) ?? true else {
+                throw CanonicalJSONError.invalidContract("OperationalContext identity, allowed states or preference")
+            }
+            for state in allowedStableStates { _ = try ContractFields.bits(state) }
+            self.contextID = contextID
+            self.allowedStableStates = allowedStableStates
+            self.preferredState = preferredState
+            self.fallbackPolicyInstance = fallbackPolicyInstance
+        }
+        public init(contractJSON: JSONValue) throws {
+            let fields = try ContractFields(contractJSON, allowed: Self.profile.map(\.name) +
+                ["context_id", "allowed_stable_states", "preferred_state", "fallback_policy_instance"])
+            for field in Self.profile where fields.optional(field.name) != field.value {
+                throw CanonicalJSONError.invalidContract("OperationalContext." + field.name)
+            }
+            try self.init(contextID: ContractFields.string(fields.required("context_id")),
+                          allowedStableStates: ContractFields.array(fields.required("allowed_stable_states")).map(ContractFields.string),
+                          preferredState: ContractFields.nullableString(fields.required("preferred_state")),
+                          fallbackPolicyInstance: FallbackPolicy(contractJSON: fields.required("fallback_policy_instance")))
+        }
+        public var contractJSON: JSONValue {
+            .object(Self.profile + [
+                JSONMember("context_id", .string(contextID)),
+                JSONMember("allowed_stable_states", .array(allowedStableStates.map(JSONValue.string))),
+                JSONMember("preferred_state", preferredState.map(JSONValue.string) ?? .null),
+                JSONMember("fallback_policy_instance", fallbackPolicyInstance.contractJSON)
+            ])
+        }
+        public static func == (lhs: Self, rhs: Self) -> Bool { lhs.contractJSON == rhs.contractJSON }
+        public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
+        public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
+    }
     // Frozen schema PolicyBundle.schema.json sha256=9fb514022d974c4079db890cd3699205f7e5c30cf249e2ae30cd46074391ace2
     public struct PolicyBundle: ContractValue, Equatable {
         public static func == (lhs: PolicyBundle, rhs: PolicyBundle) -> Bool { lhs.contractJSON == rhs.contractJSON }
@@ -1371,7 +1548,7 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema RealmIdentity.schema.json sha256=23560889d6e5e4a3ddbfc3873fdecc2c870b769bd95b5db0ccea9f4296eeee5a
+    // Frozen schema RealmIdentity.schema.json sha256=db2f3e201f72635f565915fc9ae47becfe3099ee659a3aa4cb1cbd6a69d65a9e
     public struct RealmIdentity: ContractValue, Equatable {
         public static func == (lhs: RealmIdentity, rhs: RealmIdentity) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let realmID: String
@@ -1383,6 +1560,10 @@ public enum AeostaraContract {
             self.stateReference = stateReference
             self.encoding = encoding
             self.diagnosticReference = diagnosticReference
+            guard encoding == "F2^9-binary-vector",
+                  realmID == (try NativeAshBindingProvider.realmID(ContractFields.bits(stateReference))) else {
+                throw CanonicalJSONError.invalidContract("RealmIdentity")
+            }
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["realmID", "stateReference", "encoding", "diagnosticReference"])
@@ -1399,14 +1580,14 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema RecoveryCategory.schema.json sha256=393d996fb066ebbdcd967b6934ac69bce8453bf349b59566d6c75a20a045557b
+    // Frozen schema RecoveryCategory.schema.json sha256=d36556d6fe9d1c06309955a3d353c96eee1ba6ca11fe48725034b2264cc0cfd0
     public enum RecoveryCategory: String, ContractValue {
         case noAction = "NO_ACTION"
-        case normalizeState = "NORMALIZE_STATE"
+        case targetResolutionRequired = "TARGET_RESOLUTION_REQUIRED"
         case applyCorrection = "APPLY_CORRECTION"
         case fallbackRequired = "FALLBACK_REQUIRED"
-        case containmentRequired = "CONTAINMENT_REQUIRED"
-        case escalationRequired = "ESCALATION_REQUIRED"
+        case containmentActive = "CONTAINMENT_ACTIVE"
+        case externalEscalationRequired = "EXTERNAL_ESCALATION_REQUIRED"
         case terminalNoRecovery = "TERMINAL_NO_RECOVERY"
         public init(contractJSON: JSONValue) throws { guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else { throw CanonicalJSONError.invalidContract("RecoveryCategory") }; self = value }
         public var contractJSON: JSONValue { .string(rawValue) }
@@ -1451,13 +1632,14 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema RecoveryPlan.schema.json sha256=807cb30bc6627e76504c3386fd069c714183a456d01a284595d7496c4771b0cc
+    // Frozen schema RecoveryPlan.schema.json sha256=9642d9d9d8cdc73a319d7bd49e7361dcf5710047f1f7733d923e9bc96e032ed1
     public struct RecoveryPlan: ContractValue, Equatable {
         public static func == (lhs: RecoveryPlan, rhs: RecoveryPlan) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let recoveryPlanID: String
         public enum PlanDisposition: String, ContractValue {
             case noAction = "NO_ACTION"
             case mutationRequired = "MUTATION_REQUIRED"
+            case targetResolutionRequired = "TARGET_RESOLUTION_REQUIRED"
             case escalationRequired = "ESCALATION_REQUIRED"
             case terminal = "TERMINAL"
             public init(contractJSON: JSONValue) throws { guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else { throw CanonicalJSONError.invalidContract("RecoveryPlan.planDisposition") }; self = value }
@@ -1483,7 +1665,20 @@ public enum AeostaraContract {
             self.recoverySteps = recoverySteps
             self.planHash = planHash
             self.createdAt = createdAt
-            guard recoverySteps.count >= 0 else { throw CanonicalJSONError.invalidContract("RecoveryPlan.recoverySteps array bounds") }
+            guard stateClass.requiredCategory == recoveryCategory else { throw CanonicalJSONError.invalidContract("RecoveryPlan.recoveryCategory") }
+            let nonMutating: PlanDisposition?
+            switch stateClass {
+            case .stable: nonMutating = .noAction
+            case .unstable: nonMutating = .targetResolutionRequired
+            case .failed: nonMutating = .escalationRequired
+            case .safeHalt: nonMutating = .terminal
+            default: nonMutating = nil
+            }
+            if let nonMutating {
+                guard planDisposition == nonMutating, !requiresBackup, recoverySteps.isEmpty else {
+                    throw CanonicalJSONError.invalidContract("RecoveryPlan non-mutating disposition")
+                }
+            }
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["recoveryPlanID", "planDisposition", "diagnosticReference", "stateClass", "recoveryCategory", "requiresPolicyGate", "requiresBackup", "recoverySteps", "planHash", "createdAt"])
@@ -1506,12 +1701,12 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema RecoveryStep.schema.json sha256=c541d190b33768a4702d2ea2a5ecbbb66bc11f5beec3532c78122dafaef009a6
+    // Frozen schema RecoveryStep.schema.json sha256=82b7bc969f978e30b2554cd8249b90b379353b08dfc14243648321cb9d0b8e7f
     public struct RecoveryStep: ContractValue, Equatable {
         public static func == (lhs: RecoveryStep, rhs: RecoveryStep) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let stepID: String
         public enum StepType: String, ContractValue {
-            case normalizeState = "NORMALIZE_STATE"
+            case normalizeJSON = "NORMALIZE_JSON"
             case applyCorrection = "APPLY_CORRECTION"
             case selectFallback = "SELECT_FALLBACK"
             case enterContainment = "ENTER_CONTAINMENT"
@@ -1804,49 +1999,224 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema StateValidityDiagnostic.schema.json sha256=c02d1114b303e8bd013590c22d97a77ce774e05da928e9d9f78dcf2ee148c9cd
+    // Frozen schema StateAssessment.schema.json sha256=2afaeb8fe2cb10d0c4697bce9bc4db431d9ad7fca9fccb94bb6708e56bfa88c0
+    public struct StateAssessment: ContractValue, Equatable {
+        public typealias InputStatus = AdmissibilityResult.InputStatus
+        public typealias Status = AdmissibilityResult.Status
+        public enum RuntimeMode: String, ContractValue {
+            case normal = "NORMAL"
+            case contained = "CONTAINED"
+            case failed = "FAILED"
+            case safeHalt = "SAFE_HALT"
+
+            public init(contractJSON: JSONValue) throws {
+                guard let mode = try Self(rawValue: ContractFields.string(contractJSON)) else {
+                    throw CanonicalJSONError.invalidContract("StateAssessment.runtime_mode")
+                }
+                self = mode
+            }
+            public var contractJSON: JSONValue { .string(rawValue) }
+        }
+
+        public struct State: ContractValue, Equatable {
+            public let bits: [Int]
+            public let stateSignature: String
+            public let realmIndex: Int
+            public let realmID: String
+            public let orbitID: String
+
+            public init(bits: [Int], stateSignature: String, realmIndex: Int, realmID: String, orbitID: String) throws {
+                guard bits == (try ContractFields.bits(stateSignature)), NativeAshBindingProvider.index(bits) == realmIndex,
+                      realmID == (try NativeAshBindingProvider.realmID(bits)),
+                      orbitID == (try NativeAshBindingProvider.orbitID(bits)) else {
+                    throw CanonicalJSONError.invalidContract("StateAssessment.state identity")
+                }
+                self.bits = bits
+                self.stateSignature = stateSignature
+                self.realmIndex = realmIndex
+                self.realmID = realmID
+                self.orbitID = orbitID
+            }
+            public init(contractJSON: JSONValue) throws {
+                let fields = try ContractFields(contractJSON, allowed: ["bits", "state_signature", "realm_index", "realm_id", "orbit_id"])
+                try self.init(bits: ContractFields.array(fields.required("bits")).map(ContractFields.integer),
+                              stateSignature: ContractFields.string(fields.required("state_signature")),
+                              realmIndex: ContractFields.integer(fields.required("realm_index")),
+                              realmID: ContractFields.string(fields.required("realm_id")),
+                              orbitID: ContractFields.string(fields.required("orbit_id")))
+            }
+            public var contractJSON: JSONValue {
+                .object([
+                    JSONMember("bits", .array(bits.map { .integer(String($0)) })),
+                    JSONMember("state_signature", .string(stateSignature)),
+                    JSONMember("realm_index", .integer(String(realmIndex))),
+                    JSONMember("realm_id", .string(realmID)),
+                    JSONMember("orbit_id", .string(orbitID))
+                ])
+            }
+            public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
+            public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
+        }
+
+        public let inputStatus: InputStatus
+        public let status: Status
+        public let state: State?
+        public let assessmentBlocked: Bool
+        public let stateClass: SystemStateClass?
+        public let category: RecoveryCategory?
+        public let candidateTargets: [String]
+        public let selectedTarget: String?
+        public let codewordID: String?
+        public let delta: String?
+        public let operationalContextID: String?
+        public let contextDigest: String?
+        public let runtimeMode: RuntimeMode?
+
+        public init(inputStatus: InputStatus, status: Status, state: State?, assessmentBlocked: Bool,
+                    stateClass: SystemStateClass?, category: RecoveryCategory?, candidateTargets: [String],
+                    selectedTarget: String?, codewordID: String?, delta: String?,
+                    operationalContextID: String?, contextDigest: String?, runtimeMode: RuntimeMode?) throws {
+            try ContractFields.validateRealm(inputStatus, status, state?.stateSignature, state?.orbitID)
+            guard assessmentBlocked == (stateClass == nil), category == stateClass?.requiredCategory else {
+                throw CanonicalJSONError.invalidContract("StateAssessment class or category")
+            }
+            if assessmentBlocked {
+                guard operationalContextID == nil, contextDigest == nil, runtimeMode == nil else {
+                    throw CanonicalJSONError.invalidContract("StateAssessment blocked context")
+                }
+            } else {
+                guard state != nil, let operationalContextID, operationalContextID.contains(where: { !$0.isWhitespace }),
+                      let contextDigest, contextDigest.utf8.count == 64,
+                      contextDigest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                      let runtimeMode, let stateClass else { throw CanonicalJSONError.invalidContract("StateAssessment context") }
+                switch (runtimeMode, stateClass) {
+                case (.normal, .stable), (.normal, .unstable), (.normal, .correctable), (.normal, .degraded),
+                     (.failed, .failed), (.safeHalt, .safeHalt), (.contained, .contained): break
+                default: throw CanonicalJSONError.invalidContract("StateAssessment runtime and class")
+                }
+            }
+            guard candidateTargets == Set(candidateTargets).sorted(),
+                  stateClass == .correctable || (stateClass == .unstable ? candidateTargets.count > 1 : candidateTargets.isEmpty) else {
+                throw CanonicalJSONError.invalidContract("StateAssessment candidate targets")
+            }
+            for target in candidateTargets {
+                guard let state, state.stateSignature != target,
+                      state.orbitID == (try NativeAshBindingProvider.orbitID(ContractFields.bits(target))) else {
+                    throw CanonicalJSONError.invalidContract("StateAssessment unreachable target")
+                }
+            }
+            if stateClass == .correctable {
+                guard let state, let selectedTarget, candidateTargets.contains(selectedTarget),
+                      let delta, let rank = try NativeAshBindingProvider.codewords.firstIndex(of: ContractFields.bits(delta)),
+                      codewordID == NativeAshBindingProvider.rankID(rank),
+                      zip(state.bits, NativeAshBindingProvider.codewords[rank]).map({ $0 ^ $1 }) == (try ContractFields.bits(selectedTarget)) else {
+                    throw CanonicalJSONError.invalidContract("StateAssessment correction proof")
+                }
+            } else if selectedTarget != nil || delta != nil || codewordID != nil {
+                throw CanonicalJSONError.invalidContract("StateAssessment unexpected correction")
+            }
+            self.inputStatus = inputStatus
+            self.status = status
+            self.state = state
+            self.assessmentBlocked = assessmentBlocked
+            self.stateClass = stateClass
+            self.category = category
+            self.candidateTargets = candidateTargets
+            self.selectedTarget = selectedTarget
+            self.codewordID = codewordID
+            self.delta = delta
+            self.operationalContextID = operationalContextID
+            self.contextDigest = contextDigest
+            self.runtimeMode = runtimeMode
+        }
+        public init(contractJSON: JSONValue) throws {
+            let fields = try ContractFields(contractJSON, allowed: [
+                "input_status", "status", "state", "assessment_blocked", "state_class", "category",
+                "candidate_targets", "selected_target", "codeword_id", "delta",
+                "operational_context_id", "context_digest", "runtime_mode"
+            ])
+            try self.init(
+                inputStatus: InputStatus(contractJSON: fields.required("input_status")),
+                status: Status(contractJSON: fields.required("status")),
+                state: ContractFields.nullable(State.self, fields.required("state")),
+                assessmentBlocked: ContractFields.boolean(fields.required("assessment_blocked")),
+                stateClass: ContractFields.nullable(SystemStateClass.self, fields.required("state_class")),
+                category: ContractFields.nullable(RecoveryCategory.self, fields.required("category")),
+                candidateTargets: ContractFields.array(fields.required("candidate_targets")).map(ContractFields.string),
+                selectedTarget: ContractFields.nullableString(fields.required("selected_target")),
+                codewordID: ContractFields.nullableString(fields.required("codeword_id")),
+                delta: ContractFields.nullableString(fields.required("delta")),
+                operationalContextID: ContractFields.nullableString(fields.required("operational_context_id")),
+                contextDigest: ContractFields.nullableString(fields.required("context_digest")),
+                runtimeMode: ContractFields.nullable(RuntimeMode.self, fields.required("runtime_mode"))
+            )
+        }
+        public var contractJSON: JSONValue {
+            .object([
+                JSONMember("input_status", inputStatus.contractJSON),
+                JSONMember("status", status.contractJSON),
+                JSONMember("state", state?.contractJSON ?? .null),
+                JSONMember("assessment_blocked", .bool(assessmentBlocked)),
+                JSONMember("state_class", stateClass?.contractJSON ?? .null),
+                JSONMember("category", category?.contractJSON ?? .null),
+                JSONMember("candidate_targets", .array(candidateTargets.map(JSONValue.string))),
+                JSONMember("selected_target", selectedTarget.map(JSONValue.string) ?? .null),
+                JSONMember("codeword_id", codewordID.map(JSONValue.string) ?? .null),
+                JSONMember("delta", delta.map(JSONValue.string) ?? .null),
+                JSONMember("operational_context_id", operationalContextID.map(JSONValue.string) ?? .null),
+                JSONMember("context_digest", contextDigest.map(JSONValue.string) ?? .null),
+                JSONMember("runtime_mode", runtimeMode?.contractJSON ?? .null)
+            ])
+        }
+        public static func == (lhs: Self, rhs: Self) -> Bool { lhs.contractJSON == rhs.contractJSON }
+        public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
+        public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
+    }
+    // Frozen schema StateValidityDiagnostic.schema.json sha256=1d021ed8d1fcc7d1461df26e34473f67f169de70ecf0f42694ea8dcc381b1bcf
     public struct StateValidityDiagnostic: ContractValue, Equatable {
-        public static func == (lhs: StateValidityDiagnostic, rhs: StateValidityDiagnostic) -> Bool { lhs.contractJSON == rhs.contractJSON }
+        public static func == (lhs: Self, rhs: Self) -> Bool { lhs.contractJSON == rhs.contractJSON }
+        public typealias AdmissibilityStatus = AdmissibilityResult.Status
+        public typealias InputStatus = AdmissibilityResult.InputStatus
         public let stateValidityDiagnosticID: String
         public let diagnosticEnvelope: DiagnosticEnvelope
-        public enum AdmissibilityStatus: String, ContractValue {
-            case valid = "VALID"
-            case transformationCompatible = "TRANSFORMATION_COMPATIBLE"
-            case transformationIncompatible = "TRANSFORMATION_INCOMPATIBLE"
-            case unclassified = "UNCLASSIFIED"
-            public init(contractJSON: JSONValue) throws { guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else { throw CanonicalJSONError.invalidContract("StateValidityDiagnostic.admissibilityStatus") }; self = value }
-            public var contractJSON: JSONValue { .string(rawValue) }
-        }
         public let admissibilityStatus: AdmissibilityStatus
-        public enum NormalizationStatus: String, ContractValue {
-            case alreadyValid = "ALREADY_VALID"
-            case normalizable = "NORMALIZABLE"
-            case notNormalizable = "NOT_NORMALIZABLE"
-            case blocked = "BLOCKED"
-            public init(contractJSON: JSONValue) throws { guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else { throw CanonicalJSONError.invalidContract("StateValidityDiagnostic.normalizationStatus") }; self = value }
-            public var contractJSON: JSONValue { .string(rawValue) }
-        }
-        public let normalizationStatus: NormalizationStatus
-        public let recoverabilityRelevance: RecoveryCategory
-        public init(stateValidityDiagnosticID: String, diagnosticEnvelope: DiagnosticEnvelope, admissibilityStatus: AdmissibilityStatus, normalizationStatus: NormalizationStatus, recoverabilityRelevance: RecoveryCategory) throws {
+        public let rawCandidateReference: String
+        public let inputStatus: InputStatus
+        public let stateReference: String?
+        public let orbitReference: String?
+        public init(stateValidityDiagnosticID: String, diagnosticEnvelope: DiagnosticEnvelope, admissibilityStatus: AdmissibilityStatus, rawCandidateReference: String, inputStatus: InputStatus, stateReference: String?, orbitReference: String?) throws {
+            guard !rawCandidateReference.isEmpty else { throw CanonicalJSONError.invalidContract("rawCandidateReference") }
+            try ContractFields.validateRealm(inputStatus, admissibilityStatus, stateReference, orbitReference)
             self.stateValidityDiagnosticID = stateValidityDiagnosticID
             self.diagnosticEnvelope = diagnosticEnvelope
             self.admissibilityStatus = admissibilityStatus
-            self.normalizationStatus = normalizationStatus
-            self.recoverabilityRelevance = recoverabilityRelevance
+            self.rawCandidateReference = rawCandidateReference
+            self.inputStatus = inputStatus
+            self.stateReference = stateReference
+            self.orbitReference = orbitReference
         }
         public init(contractJSON: JSONValue) throws {
-            let fields = try ContractFields(contractJSON, allowed: ["stateValidityDiagnosticID", "diagnosticEnvelope", "admissibilityStatus", "normalizationStatus", "recoverabilityRelevance"])
-            try self.init(stateValidityDiagnosticID: try ContractFields.string(try fields.required("stateValidityDiagnosticID")), diagnosticEnvelope: try DiagnosticEnvelope(contractJSON: try fields.required("diagnosticEnvelope")), admissibilityStatus: try AdmissibilityStatus(contractJSON: try fields.required("admissibilityStatus")), normalizationStatus: try NormalizationStatus(contractJSON: try fields.required("normalizationStatus")), recoverabilityRelevance: try RecoveryCategory(contractJSON: try fields.required("recoverabilityRelevance")))
+            let fields = try ContractFields(contractJSON, allowed: ["stateValidityDiagnosticID", "diagnosticEnvelope", "admissibilityStatus", "rawCandidateReference", "inputStatus", "stateReference", "orbitReference"])
+            try self.init(
+                stateValidityDiagnosticID: ContractFields.string(fields.required("stateValidityDiagnosticID")),
+                diagnosticEnvelope: DiagnosticEnvelope(contractJSON: fields.required("diagnosticEnvelope")),
+                admissibilityStatus: AdmissibilityStatus(contractJSON: fields.required("admissibilityStatus")),
+                rawCandidateReference: ContractFields.string(fields.required("rawCandidateReference")),
+                inputStatus: InputStatus(contractJSON: fields.required("inputStatus")),
+                stateReference: ContractFields.nullableString(fields.required("stateReference")),
+                orbitReference: ContractFields.nullableString(fields.required("orbitReference"))
+            )
         }
         public var contractJSON: JSONValue {
-            var members: [JSONMember] = []
-            members.append(JSONMember("stateValidityDiagnosticID", .string(stateValidityDiagnosticID)))
-            members.append(JSONMember("diagnosticEnvelope", diagnosticEnvelope.contractJSON))
-            members.append(JSONMember("admissibilityStatus", admissibilityStatus.contractJSON))
-            members.append(JSONMember("normalizationStatus", normalizationStatus.contractJSON))
-            members.append(JSONMember("recoverabilityRelevance", recoverabilityRelevance.contractJSON))
-            return .object(members)
+            .object([
+                JSONMember("stateValidityDiagnosticID", .string(stateValidityDiagnosticID)),
+                JSONMember("diagnosticEnvelope", diagnosticEnvelope.contractJSON),
+                JSONMember("admissibilityStatus", admissibilityStatus.contractJSON),
+                JSONMember("rawCandidateReference", .string(rawCandidateReference)),
+                JSONMember("inputStatus", inputStatus.contractJSON),
+                JSONMember("stateReference", stateReference.map(JSONValue.string) ?? .null),
+                JSONMember("orbitReference", orbitReference.map(JSONValue.string) ?? .null)
+            ])
         }
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
@@ -1897,6 +2267,17 @@ public enum AeostaraContract {
     }
     // Frozen schema SystemStateClass.schema.json sha256=8f1fa471e72012f5a65d1867527f399351229d12362aa1bf0be295fb897185ac
     public enum SystemStateClass: String, ContractValue {
+        public var requiredCategory: RecoveryCategory {
+            switch self {
+            case .stable: return .noAction
+            case .unstable: return .targetResolutionRequired
+            case .correctable: return .applyCorrection
+            case .degraded: return .fallbackRequired
+            case .contained: return .containmentActive
+            case .failed: return .externalEscalationRequired
+            case .safeHalt: return .terminalNoRecovery
+            }
+        }
         case stable = "STABLE"
         case unstable = "UNSTABLE"
         case correctable = "CORRECTABLE"
@@ -1907,7 +2288,7 @@ public enum AeostaraContract {
         public init(contractJSON: JSONValue) throws { guard let value = Self(rawValue: try ContractFields.string(contractJSON)) else { throw CanonicalJSONError.invalidContract("SystemStateClass") }; self = value }
         public var contractJSON: JSONValue { .string(rawValue) }
     }
-    // Frozen schema TopologyPlan.schema.json sha256=f038166ff626e2b332eeb0024980a86d7fcdb5a405c37911d45dd15c020bc892
+    // Frozen schema TopologyPlan.schema.json sha256=0f9615993fb216d1980e94d1fe610ff2c22a6bf1fcf0331e263fc565bcb3950c
     public struct TopologyPlan: ContractValue, Equatable {
         public static func == (lhs: TopologyPlan, rhs: TopologyPlan) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let topologyID: String
@@ -1924,10 +2305,21 @@ public enum AeostaraContract {
             self.lineage = lineage
             self.diagnosticReferences = diagnosticReferences
             guard nodes.count >= 1 else { throw CanonicalJSONError.invalidContract("TopologyPlan.nodes array bounds") }
-            for item in nodes { guard case .object = item else { throw CanonicalJSONError.invalidContract("TopologyPlan.nodes[] must be object") } }
-            guard edges.count >= 1 else { throw CanonicalJSONError.invalidContract("TopologyPlan.edges array bounds") }
-            for item in edges { guard case .object = item else { throw CanonicalJSONError.invalidContract("TopologyPlan.edges[] must be object") } }
-            guard case .object = lineage else { throw CanonicalJSONError.invalidContract("TopologyPlan.lineage must be object") }
+            for node in nodes {
+                try ContractFields.requireKeys(node, ["node_id", "path", "depth", "generation_ordinal", "global_ordinal", "parent_path", "is_leaf"])
+            }
+            for edge in edges { try ContractFields.requireKeys(edge, ["from", "to"]) }
+            try ContractFields.requireKeys(lineage, ["depth", "profile", "leafCount", "totalNodes", "leaves"])
+            guard case .object(let members) = lineage else { throw CanonicalJSONError.invalidContract("TopologyPlan.lineage") }
+            let fields = try ContractFields(lineage, allowed: members.map(\.name))
+            let depth = try ContractFields.integer(fields.required("depth"))
+            let leaves = try ContractFields.array(fields.required("leaves")).map(ContractFields.string)
+            guard ["aps-structural-2.0", "ash-model-1.1.0"].contains(try ContractFields.string(fields.required("profile"))),
+                  !leaves.isEmpty, try ContractFields.integer(fields.required("leafCount")) == leaves.count,
+                  try ContractFields.integer(fields.required("totalNodes")) == nodes.count,
+                  nodes.count == 1 ? (depth == 0 && edges.isEmpty) : (depth > 0 && !edges.isEmpty) else {
+                throw CanonicalJSONError.invalidContract("TopologyPlan lineage or edges")
+            }
             guard diagnosticReferences.count >= 1 else { throw CanonicalJSONError.invalidContract("TopologyPlan.diagnosticReferences array bounds") }
         }
         public init(contractJSON: JSONValue) throws {
@@ -1947,7 +2339,7 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema TransitionDefinition.schema.json sha256=d28718728cd11f5a80302aa352aed7570725f44e3d084bd70c44791f1864029c
+    // Frozen schema TransitionDefinition.schema.json sha256=86d3cf1a1d7a8bab9ab4cb073daba5ae9a4e9842b50ca69b9cefa07eaebb203e
     public struct TransitionDefinition: ContractValue, Equatable {
         public static func == (lhs: TransitionDefinition, rhs: TransitionDefinition) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let transitionID: String
@@ -1959,6 +2351,9 @@ public enum AeostaraContract {
             self.codewordReference = codewordReference
             self.preconditions = preconditions
             self.diagnosticRules = diagnosticRules
+            guard NativeAshBindingProvider.codewords.indices.contains(where: { rank in
+                transitionID == NativeAshBindingProvider.transitionID(rank) && codewordReference == NativeAshBindingProvider.rankID(rank)
+            }) else { throw CanonicalJSONError.invalidContract("TransitionDefinition rank") }
             guard preconditions.count >= 1 else { throw CanonicalJSONError.invalidContract("TransitionDefinition.preconditions array bounds") }
             guard diagnosticRules.count >= 1 else { throw CanonicalJSONError.invalidContract("TransitionDefinition.diagnosticRules array bounds") }
         }
@@ -1977,7 +2372,7 @@ public enum AeostaraContract {
         public init(from decoder: Decoder) throws { try self.init(contractJSON: JSONValue(from: decoder)) }
         public func encode(to encoder: Encoder) throws { try contractJSON.encode(to: encoder) }
     }
-    // Frozen schema TransitionResult.schema.json sha256=8b5cf4e2e41d71b1743dbc041a6925f7d0eb612be8a15fa69eb97133377b30a7
+    // Frozen schema TransitionResult.schema.json sha256=0d2e476f33efe5645b6188104db1bc4c4c77043713aa1c18816dd8c2139683b3
     public struct TransitionResult: ContractValue, Equatable {
         public static func == (lhs: TransitionResult, rhs: TransitionResult) -> Bool { lhs.contractJSON == rhs.contractJSON }
         public let resultID: String
@@ -1991,6 +2386,11 @@ public enum AeostaraContract {
             self.inputState = inputState
             self.outputState = outputState
             self.diagnosticReference = diagnosticReference
+            let delta = zip(inputState.coordinates, outputState.coordinates).map { $0 ^ $1 }
+            guard let rank = NativeAshBindingProvider.codewords.firstIndex(of: delta),
+                  transitionID == NativeAshBindingProvider.transitionID(rank) else {
+                throw CanonicalJSONError.invalidContract("TransitionResult rank or XOR")
+            }
         }
         public init(contractJSON: JSONValue) throws {
             let fields = try ContractFields(contractJSON, allowed: ["resultID", "transitionID", "inputState", "outputState", "diagnosticReference"])
@@ -2085,6 +2485,39 @@ public enum AeostaraContract {
 }
 
 struct ContractFields {
+    static let fallbackIDs = ["FALLBACK-STATE-001", "FALLBACK-STATE-002", "FALLBACK-STATE-999"]
+
+    static func nullable<T: ContractValue>(_ type: T.Type, _ value: JSONValue) throws -> T? {
+        if value == .null { return nil }
+        return try type.init(contractJSON: value)
+    }
+    static func bits(_ signature: String) throws -> [Int] {
+        guard signature.utf8.count == 9 else { throw CanonicalJSONError.invalidContract("nine binary digits required") }
+        return try NativeAshBindingProvider.bits(signature)
+    }
+    static func validateRealm(_ input: AeostaraContract.AdmissibilityResult.InputStatus,
+                              _ status: AeostaraContract.AdmissibilityResult.Status,
+                              _ signature: String?, _ orbit: String?) throws {
+        switch input {
+        case .wellFormed:
+            guard status == .wellFormedRealm, let signature,
+                  orbit == (try NativeAshBindingProvider.orbitID(bits(signature))) else {
+                throw CanonicalJSONError.invalidContract("invalid realm or orbit")
+            }
+        case .malformed:
+            guard status == .malformedInput, signature == nil, orbit == nil else {
+                throw CanonicalJSONError.invalidContract("malformed input has no realm")
+            }
+        }
+    }
+    static func requireKeys(_ value: JSONValue, _ names: [String]) throws {
+        guard case .object(let members) = value,
+              names.allSatisfy({ key in members.contains { $0.name.utf8.elementsEqual(key.utf8) } }) else {
+            throw CanonicalJSONError.invalidContract("required object fields missing")
+        }
+        try value.validateLexicalStructure()
+    }
+
     let members: [JSONMember]
     init(_ value: JSONValue, allowed: [String]) throws {
         guard case .object(let members) = value else { throw CanonicalJSONError.invalidContract("object required") }

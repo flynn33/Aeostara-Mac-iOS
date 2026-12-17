@@ -273,11 +273,10 @@ public final class NativeHealingService {
             let prepared = try pure.dryRun(policyBundle: policy.bundle, partialIntent: partialIntent); plan = prepared
             evidence = TransactionEvidence(chain: prepared.diagnosticChain)
             let planned = try plannedSnapshot(prepared, observed: observed.document)
-            if prepared.recoveryPlan.recoveryCategory == .fallbackRequired {
+            if prepared.recoveryPlan.recoveryCategory == .fallbackRequired, prepared.wouldMutate {
                 let bits = try NativeSemanticProjector(context: context).projectCoordinates(observed: observed.document, desired: desired)
-                guard let selected = try NativeAshBindingProvider().eligibleFallback(state: bits, context: context, observed: observed.document, desired: desired) else { throw ProjectionProblem.missingMaterialization }
-                fallback = try .init(fallbackDecisionID: "fallback-" + selected.policyID, registryReference: context.identity, selectedCandidateID: selected.policyID,
-                    status: .selected, diagnosticReference: prepared.recoveryPlan.diagnosticReference)
+                guard let selected = try NativeAshBindingProvider().eligibleFallback(state: bits, context: context, observed: observed.document, desired: desired),
+                      selected.candidate == prepared.verificationPlan.expectedSemanticState.coordinates else { throw ProjectionProblem.missingMaterialization }
             }
             stage = .policy
             let permitted = try policy.permits(prepared.recoveryPlan, observed: observed.document, planned: planned)
@@ -294,8 +293,25 @@ public final class NativeHealingService {
                 try audit(type, ref, .object([JSONMember("planHash", .string(prepared.recoveryPlan.planHash))]))
             }
             if prepared.recoveryPlan.planDisposition != .noAction || !permitted { try audit(.policyGate, policyRef, .object([JSONMember("permitted", .bool(permitted))])) }
+            if prepared.recoveryPlan.planDisposition == .targetResolutionRequired || context.runtimeMode != .normal {
+                let status: AeostaraContract.HealResult.Status
+                switch context.runtimeMode {
+                case .normal: status = .blocked
+                case .safeHalt: status = .safeHalt; set(.safeHalt)
+                case .contained: status = .escalated; set(.contained)
+                case .failed: status = .escalated
+                }
+                let ref = try evidence.append(message: "Recovery requires explicit application resolution",
+                    details: .object([JSONMember("category", prepared.recoveryPlan.recoveryCategory.contractJSON)]))
+                try audit(.result, ref, .object([JSONMember("status", status.contractJSON)]))
+                try save()
+                return try .init(healResultID: "heal-" + prepared.recoveryPlan.planHash, status: status, recoveryPlan: prepared.recoveryPlan,
+                    auditChain: evidence.auditChain()!, diagnosticChain: evidence.diagnosticChain())
+            }
             guard permitted else { throw try failure(.policyBlocked, stage: .policy, evidence: &evidence) }
-            guard prepared.recoveryPlan.planDisposition != .escalationRequired else { throw try failure(.executionFailed, stage: .plan, evidence: &evidence) }
+            guard prepared.recoveryPlan.planDisposition == .mutationRequired || prepared.recoveryPlan.planDisposition == .noAction else {
+                throw try failure(.executionFailed, stage: .plan, evidence: &evidence)
+            }
             if prepared.recoveryPlan.planDisposition == .noAction {
                 let resultRef = try evidence.append(message: "Recognized stable state requires no action")
                 try audit(.result, resultRef, .object([JSONMember("status", .string("NO_ACTION"))]))
@@ -334,11 +350,17 @@ public final class NativeHealingService {
                     && diagnosed.stateClass == .stable && intentSatisfied
                 let verifyRef = try evidence.append(message: "Actual resource and semantic state reobserved", details: .object([JSONMember("passed", .bool(passed)), JSONMember("actualHash", .string(actual.canonicalHash)), JSONMember("postStateClass", .string(diagnosed.stateClass.rawValue))]), error: !passed)
                 let stateHash = try JSONValue.array(coordinates.map { .integer(String($0)) }).canonicalHash()
-                let actualState = try AeostaraContract.AshState(stateID: "state-" + stateHash, coordinates: coordinates, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: stateHash)
+                let actualState = try AeostaraContract.AshState(stateID: NativeAshBindingProvider.realmID(coordinates), coordinates: coordinates, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: stateHash)
                 verification = try .init(verificationResultID: "verify-" + prepared.recoveryPlan.planHash, verificationPlanID: prepared.verificationPlan.verificationPlanID,
                     status: passed ? .passed : .failed, expectedSemanticState: prepared.verificationPlan.expectedSemanticState, actualSemanticState: actualState, diagnosticReference: verifyRef)
                 try audit(.verify, verifyRef, .object([JSONMember("passed", .bool(passed))])); capture(stage, passed ? .succeeded : .failed, passed ? nil : .verification)
                 guard passed else { throw try self.failure(.verificationFailed, stage: .verify, evidence: &evidence) }
+                if prepared.recoveryPlan.recoveryCategory == .fallbackRequired {
+                    fallback = try .init(fallbackDecisionID: "fallback-" + prepared.recoveryPlan.planHash,
+                        registryReference: self.context.fallbackRegistry.rawValue, selectedCandidateID: actualState.stateID,
+                        status: .recoveredViaFallbackReplacement, diagnosticReference: verifyRef, reassessment: diagnosed.stateClass)
+                    try audit(.fallback, verifyRef)
+                }
                 let resultRef = try evidence.append(message: "Complete native recovery verified stable")
                 try audit(.result, resultRef, .object([JSONMember("status", .string("HEALED"))])); try save()
                 return try .init(healResultID: "heal-" + prepared.recoveryPlan.planHash, status: .healed, recoveryPlan: prepared.recoveryPlan,
@@ -383,18 +405,20 @@ public final class NativeHealingService {
                 try save(); throw try .init(code: primary.code, failedStage: primary.failedStage, diagnosticEnvelope: evidence.diagnostics.last!, diagnosticChain: evidence.diagnosticChain(), auditChain: evidence.auditChain()) as LifecycleFailure
             }
             // A failed correction is never retried. Fallback requires an independently applicable registry and policy proof.
-            if let original, let desired = desiredSnapshot {
+            if let original, let desired = desiredSnapshot,
+               plan?.recoveryPlan.recoveryCategory == .fallbackRequired || (mutated && plan?.recoveryPlan.recoveryCategory == .applyCorrection) {
                 let bits = try? NativeSemanticProjector(context: context).projectReobservedCoordinates(observed: original.document, desired: desired)
                 let candidate = try? bits.flatMap { try NativeAshBindingProvider().eligibleFallback(state: $0, context: context, observed: original.document, desired: desired) }
-                let fallbackRef = try evidence.append(message: candidate == nil ? "No applicable canonical fallback candidate" : "Canonical fallback selected by rank and identifier after recorded recovery failure", details: .object([JSONMember("candidateAvailable", .bool(candidate != nil)), JSONMember("auditAvailable", .bool(auditHealthy)), JSONMember("originalFailureCode", .string(rootCode.rawValue)), JSONMember("selectedPolicyID", candidate.map { .string($0.policyID) } ?? .null)]), error: candidate == nil)
-                if let candidate {
-                    fallback = try .init(fallbackDecisionID: "fallback-" + candidate.policyID, registryReference: context.identity, selectedCandidateID: candidate.policyID, status: .blocked, diagnosticReference: fallbackRef)
-                    if auditHealthy, let lease = acquired, backup != nil {
+                let fallbackRef = try evidence.append(message: candidate == nil ? "No applicable canonical fallback candidate" : "Canonical fallback evaluated by registry order and realm after recorded recovery failure", details: .object([JSONMember("candidateAvailable", .bool(candidate != nil)), JSONMember("auditAvailable", .bool(auditHealthy)), JSONMember("originalFailureCode", .string(rootCode.rawValue)), JSONMember("selectedPolicyID", candidate.map { .string($0.policyID) } ?? .null)]), error: candidate == nil)
+                fallback = try .init(fallbackDecisionID: "fallback-" + evidence.root, registryReference: context.fallbackRegistry.rawValue,
+                    selectedCandidateID: nil, status: .escalateToContainment, diagnosticReference: fallbackRef, reassessment: nil)
+                if let candidate, plan?.recoveryPlan.recoveryCategory == .applyCorrection {
+                    if auditHealthy, let lease = acquired, backup != nil, rollback?.status == .succeeded {
                         do {
                             guard try io.read(.configuration) == original.bytes, try io.read(.backup) == original.bytes else { throw NativeResourceError.staleSnapshot }
                             let (fallbackRecovery, planned) = try fallbackPlan(candidate, observed: original.document, desired: desired, reference: fallbackRef)
                             let expectedHash = try JSONValue.array(candidate.candidate.map { .integer(String($0)) }).canonicalHash()
-                            let expectedState = try AeostaraContract.AshState(stateID: "state-" + expectedHash, coordinates: candidate.candidate,
+                            let expectedState = try AeostaraContract.AshState(stateID: NativeAshBindingProvider.realmID(candidate.candidate), coordinates: candidate.candidate,
                                 sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: expectedHash)
                             let fallbackVerification = try AeostaraContract.VerificationPlan(verificationPlanID: "fallback-verification-" + fallbackRecovery.planHash,
                                 checks: [.object([JSONMember("kind", .string("EXACT_RESOURCE_AND_SEMANTIC_INTENT")), JSONMember("resourceHash", .string(planned.canonicalHash))])],
@@ -418,10 +442,12 @@ public final class NativeHealingService {
                             let actualHash = try JSONValue.array(actualBits.map { .integer(String($0)) }).canonicalHash()
                             verification = try .init(verificationResultID: "fallback-verify-" + fallbackRecovery.planHash, verificationPlanID: fallbackVerification.verificationPlanID,
                                 status: passed ? .passed : .failed, expectedSemanticState: expectedState,
-                                actualSemanticState: .init(stateID: "state-" + actualHash, coordinates: actualBits, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: actualHash), diagnosticReference: verifyRef)
+                                actualSemanticState: .init(stateID: NativeAshBindingProvider.realmID(actualBits), coordinates: actualBits, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: actualHash), diagnosticReference: verifyRef)
                             try audit(.verify, verifyRef, .object([JSONMember("passed", .bool(passed))]))
                             guard passed else { throw try failure(.verificationFailed, stage: .fallback, evidence: &evidence) }
-                            fallback = try .init(fallbackDecisionID: "fallback-" + candidate.policyID, registryReference: context.identity, selectedCandidateID: candidate.policyID, status: .selected, diagnosticReference: fallbackRef)
+                            fallback = try .init(fallbackDecisionID: "fallback-" + fallbackRecovery.planHash, registryReference: context.fallbackRegistry.rawValue,
+                                selectedCandidateID: NativeAshBindingProvider.realmID(actualBits), status: .recoveredViaFallbackReplacement,
+                                diagnosticReference: verifyRef, reassessment: diagnosed.stateClass)
                             capture(.fallback, .succeeded)
                             let resultRef = try evidence.append(message: "Verified fallback recovered the resource while preserving the original failure")
                             try audit(.result, resultRef, .object([JSONMember("status", .string("HEALED")), JSONMember("originalFailureCode", .string(rootCode.rawValue))]))

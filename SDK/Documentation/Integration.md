@@ -1,6 +1,6 @@
 # macOS integration
 
-Extract `Aeostara-macOS-SDK-0.1.0-rc.1.zip` into a caller-selected directory. Keep the `Package.swift`, both `Frameworks` entries, and documentation together. Verify `SHA256SUMS` before installing. In Xcode, add the extracted `Aeostara-macOS-SDK` as a local package and select the desired library product. No producer repository clone or source edits are required.
+Extract `Aeostara-macOS-SDK-0.1.0-rc.2.zip` into a caller-selected directory. Keep the `Package.swift`, both `Frameworks` entries, and documentation together. Verify `SHA256SUMS` before installing. In Xcode, add the extracted `Aeostara-macOS-SDK` as a local package and select the desired library product. No producer repository clone or source edits are required.
 
 For an application-owned Swift package, use a relative local dependency:
 

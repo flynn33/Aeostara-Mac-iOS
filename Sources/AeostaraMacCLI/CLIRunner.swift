@@ -80,7 +80,7 @@ final class CLIRunner {
         } catch { printFailure(error); return false }
     }
     private func printUsage() {
-        print("Aeostara SDK 0.1.0-rc.1: validate|diff|heal <config> --desired <desired> --semantic-context <declared-context.json> [--invariants <invariants>] [--audit <audit.jsonl>]")
+        print("Aeostara SDK 0.1.0-rc.2: validate|diff|heal <config> --desired <desired> --semantic-context <declared-context.json> [--invariants <invariants>] [--audit <audit.jsonl>]")
     }
     private func output(_ fields: [JSONMember]) throws { print(try JSONValue.object(fields).canonicalText()) }
     private func printFailure(_ error: Error) {

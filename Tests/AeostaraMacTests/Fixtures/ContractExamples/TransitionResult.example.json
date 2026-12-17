@@ -1,8 +1,8 @@
 {
-  "resultID": "transitionresult-resultid",
-  "transitionID": "transitionresult-transitionid",
+  "resultID": "result-000-cw-09",
+  "transitionID": "APS-TRANSITION-CW-09",
   "inputState": {
-    "stateID": "ash-state-stable",
+    "stateID": "APS-REALM-000",
     "coordinates": [
       0,
       0,
@@ -15,23 +15,23 @@
       0
     ],
     "sourceReference": "specs/ash_baseline/ash_state_space_binding.md",
-    "canonicalHash": "ff784047beb4e8645d7fb6484b65579af3b6fb4c49459eabe9b047298321f714"
+    "canonicalHash": "2ec39b8e5281419b8e38ee0825032600b5f9708a1c3289347a7e3507991facae"
   },
   "outputState": {
-    "stateID": "ash-state-stable",
+    "stateID": "APS-REALM-305",
     "coordinates": [
+      1,
+      0,
+      0,
+      1,
+      1,
       0,
       0,
       0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
+      1
     ],
     "sourceReference": "specs/ash_baseline/ash_state_space_binding.md",
-    "canonicalHash": "ff784047beb4e8645d7fb6484b65579af3b6fb4c49459eabe9b047298321f714"
+    "canonicalHash": "3119a289165ab6fb958fd2cca39d64982b13e90db2666a7de117250d3a892a5d"
   },
   "diagnosticReference": {
     "diagnosticID": "diagnostic-state-validity-root",

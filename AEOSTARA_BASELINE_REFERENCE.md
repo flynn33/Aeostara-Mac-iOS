@@ -1,23 +1,13 @@
-# Aeostara Baseline Reference
+# Aeostara baseline reference
 
-| Field | Value |
+| Authority | Pinned development version |
 |---|---|
-| Source repository | `flynn33/aeostara` |
-| Release tag | `v1.0.0` |
-| Release commit | `774b981ef2267a41c1b1a59497b2b0746a86f32b` |
-| ASH baseline commit | `e123f5d7fdbb381179971f721a3292c31eb1cbc2` |
-| Base package | `aeostara-base-design-v1.0.0.zip` |
+| [Aeostara](https://github.com/flynn33/aeostara/commit/22cf8e5d15f8738ac39abfed1b0337fd135dd12a) | `22cf8e5d15f8738ac39abfed1b0337fd135dd12a` |
+| [ASH Pattern System](https://github.com/flynn33/ASH-Pattern-System/commit/72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123) | `72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123` |
+| Paired development version | `2.0.0-dev.1`, revision `2026-12-15.2` |
+| ASH-Model | `1.1.0` |
+| SHA-256 of the compact ordered mask array | `75e5d01a2a6909c36295a08733c2a89feb6dfd76944a75e3ec70fdbd20c6de65` |
 
-## Verification
+The [paired migration guide](https://github.com/flynn33/aeostara/blob/22cf8e5d15f8738ac39abfed1b0337fd135dd12a/ASH-ALIGNMENT.md) records the upstream revision and verifier commands. Match the full commits and pinned file digests. The previous SDK used Aeostara v1.0.0 and the older ASH coordinate convention. Preserve those records for rollback.
 
-The pinned base release is verified by resolving `flynn33/aeostara:v1.0.0` and comparing it with `774b981ef2267a41c1b1a59497b2b0746a86f32b`.
-
-```text
-git ls-remote --tags https://github.com/flynn33/aeostara.git 'v1.0.0^{}'
-```
-
-The contract inventory is verified from the pinned release with the source repository command:
-
-```text
-python3 ci/validate_schemas.py .
-```
+Run `swift test` and `swift test -c release` from the native repository. See [the conformance trace](Docs/Conformance_Trace.md) for contract hashes and [SDK migration](SDK/Documentation/Migration.md) for the upgrade sequence.

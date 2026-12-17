@@ -81,7 +81,7 @@ public final class NativeHealingEngine: AeostaraContract.IHealingEngine {
                      projectionSpec: AeostaraContract.SemanticProjectionSpec, policyBundle: AeostaraContract.PolicyBundle,
                      executionContext: AeostaraContract.ExecutionContext) throws -> AeostaraContract.HealResult {
         let plan = try dryRun(observedState: observedState, desiredIntent: desiredIntent, projectionSpec: projectionSpec, policyBundle: policyBundle)
-        guard let execution = preparedExecution, execution.contextIdentity == context.identity,
+        guard plan.wouldMutate, plan.recoveryPlan.planDisposition == .mutationRequired, let execution = preparedExecution, execution.contextIdentity == context.identity,
               execution.observedCanonicalHash == observed.canonicalHash, execution.desiredCanonicalHash == desired.canonicalHash,
               execution.policyBundle == policyBundle, execution.preparedPlan == plan,
               execution.executionContext == executionContext, executionContext.recoveryPlanID == plan.recoveryPlan.recoveryPlanID,
@@ -150,14 +150,15 @@ public final class NativeHealingEngine: AeostaraContract.IHealingEngine {
             let ash = NativeAshBindingProvider()
             let diagnosis = try ash.diagnose(state: coordinates, context: context, observed: observed, desired: desired)
             let diagnosisReference = try trace.append(kind: .stateValidity, ruleID: "ASH-STATE-VALIDITY-001", message: "State diagnosed against explicit recognized-valid context",
-                evidence: .object([JSONMember("admissibility", .string(diagnosis.admissibility.rawValue)), JSONMember("normalization", .string(diagnosis.normalization.rawValue)),
+                evidence: .object([JSONMember("assessment", diagnosis.assessment.contractJSON),
                     JSONMember("candidateState", state.contractJSON), JSONMember("contextReference", .string(context.identity)),
                     JSONMember("orbit", .array(diagnosis.orbit.map { .array($0.map { .integer(String($0)) }) })),
                     JSONMember("knownCorrection", diagnosis.knownCorrection.map { .string($0.definition.transitionID) } ?? .null),
                     JSONMember("fallbackCandidate", diagnosis.fallback.map { .string($0.policyID) } ?? .null)]))
             _ = try AeostaraContract.StateValidityDiagnostic(stateValidityDiagnosticID: "validity-" + state.canonicalHash,
-                diagnosticEnvelope: trace.envelopes.last!, admissibilityStatus: .init(rawValue: diagnosis.admissibility.rawValue)!,
-                normalizationStatus: diagnosis.normalization, recoverabilityRelevance: diagnosis.recoveryCategory)
+                diagnosticEnvelope: trace.envelopes.last!, admissibilityStatus: .wellFormedRealm,
+                rawCandidateReference: state.canonicalHash, inputStatus: .wellFormed,
+                stateReference: NativeAshBindingProvider.signature(coordinates), orbitReference: NativeAshBindingProvider.orbitID(coordinates))
             _ = diagnosisReference; record(stage, .succeeded)
             stage = .classify
             _ = try trace.append(kind: .recovery, ruleID: "ASH-CLASSIFICATION-MAPPING-001", message: "Canonical system state classified",
@@ -190,11 +191,17 @@ public final class NativeHealingEngine: AeostaraContract.IHealingEngine {
                 guard try projector.projectCoordinates(observed: plannedSnapshot, desired: desired, validatePointerEvidence: false) == target,
                       context.knownValidStates.states.contains(target), try ash.intentMatches(target, context: context, desired: desired) else { throw ProjectionProblem.missingMaterialization }
             }
-            let disposition: AeostaraContract.RecoveryPlan.PlanDisposition = diagnosis.recoveryCategory == .noAction ? .noAction : target == nil ? .escalationRequired : .mutationRequired
-            let steps: [AeostaraContract.RecoveryStep]
-            if diagnosis.recoveryCategory == .noAction { steps = [] }
-            else {
-                let type: AeostaraContract.RecoveryStep.StepType = diagnosis.recoveryCategory == .normalizeState ? .normalizeState : diagnosis.recoveryCategory == .applyCorrection ? .applyCorrection : diagnosis.recoveryCategory == .fallbackRequired ? .selectFallback : .escalate
+            let disposition: AeostaraContract.RecoveryPlan.PlanDisposition
+            switch diagnosis.recoveryCategory {
+            case .noAction: disposition = .noAction
+            case .targetResolutionRequired: disposition = .targetResolutionRequired
+            case .terminalNoRecovery: disposition = .terminal
+            case .containmentActive, .externalEscalationRequired: disposition = .escalationRequired
+            case .applyCorrection, .fallbackRequired: disposition = target == nil ? .escalationRequired : .mutationRequired
+            }
+            var steps: [AeostaraContract.RecoveryStep] = []
+            if disposition == .mutationRequired {
+                let type: AeostaraContract.RecoveryStep.StepType = diagnosis.recoveryCategory == .applyCorrection ? .applyCorrection : .selectFallback
                 steps = [try .init(stepID: "recovery-step-1", stepType: type, description: "Source-derived native recovery action", jsonMutationOperations: operations, diagnosticReference: reference)]
             }
             let planHash = try JSONValue.object([JSONMember("context", .string(context.identity)), JSONMember("observed", .string(observed.canonicalHash)), JSONMember("desired", .string(desired.canonicalHash)), JSONMember("steps", .array(steps.map(\.contractJSON))), JSONMember("category", diagnosis.recoveryCategory.contractJSON)]).canonicalHash()
@@ -217,7 +224,7 @@ public final class NativeHealingEngine: AeostaraContract.IHealingEngine {
     private func stateDTO(_ coordinates: [Int]) throws -> AeostaraContract.AshState {
         try NativeAshBindingProvider.validate(coordinates)
         let hash = try JSONValue.array(coordinates.map { .integer(String($0)) }).canonicalHash()
-        return try .init(stateID: "state-" + hash, coordinates: coordinates, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: hash)
+        return try .init(stateID: NativeAshBindingProvider.realmID(coordinates), coordinates: coordinates, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: hash)
     }
     private func differences(reference: AeostaraContract.DiagnosticReference) throws -> [AeostaraContract.SurfaceDifference] {
         var entries: [(String, AeostaraContract.SurfaceDifference.DifferenceKind, JSONValue?)] = []

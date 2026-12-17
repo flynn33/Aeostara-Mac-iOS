@@ -1,6 +1,12 @@
 # Changelog
 
-Current Apple SDK version: `0.1.0-rc.1`. Earlier entries below retain the original upstream history and version series; they are not prior compiled Apple SDK releases.
+The current macOS SDK source version is `0.1.0-rc.2`. Earlier entries below retain the original upstream history and version series; they are not prior compiled Apple SDK releases.
+
+## [0.1.0-rc.2] - 2026-12-16
+
+- Rebind the native macOS SDK to Aeostara and APS 2.0.0-dev.1 with ASH-Model 1.1.0. The doubly even [9,4,4] code preserves coordinate eight. Rank 09 now applies mask 305.
+- Adopt the 61 contract definitions, validated realm IDs and hashes, registered transitions, structural and model topology, and operational assessment. Block unresolved targets and verify fallback decisions against fresh evidence.
+- Rebuild plans and stored derived data before upgrading. See [migration](SDK/Documentation/Migration.md) for compatibility and rollback. This entry covers the source migration. Binary qualification and publication require separate evidence.
 
 ## [0.1.0-rc.1] - 2026-10-11
 

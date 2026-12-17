@@ -1,0 +1,1487 @@
+{
+  "fixtureSetID": "recovery_escalation_vectors",
+  "vectors": [
+    {
+      "fixtureID": "recovery-no-action",
+      "category": "no-action",
+      "input": {
+        "candidate": "000000000",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "STABLE",
+        "recoveryCategory": "NO_ACTION",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-21fe00f93159a4cbac9978acdea2149bcd08c0be2305a8e3e8a97e86c83f88a7",
+              "chainRootReference": "aeostara-check-21fe00f93159a4cbac9978acdea2149bcd08c0be2305a8e3e8a97e86c83f88a7",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "state_signature": "000000000",
+                    "realm_index": 0,
+                    "realm_id": "APS-REALM-000",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "STABLE",
+                  "category": "NO_ACTION",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null
+                },
+                "inputSHA256": "deb33673bd708b8d32ac3cfa29b9c0b2a577a19140622f2e37dc357942a77968"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-missing-context",
+      "category": "missing-context",
+      "input": {
+        "candidate": "000000000",
+        "context": null,
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "STATE_VALIDITY",
+        "stateClass": null,
+        "recoveryCategory": null,
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-52ee04ee7c738a156c616863963b1ff6d0652c53a2d524e3f0c7e33021e92975",
+              "chainRootReference": "aeostara-check-52ee04ee7c738a156c616863963b1ff6d0652c53a2d524e3f0c7e33021e92975",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "STATE_VALIDITY",
+              "severity": "ERROR",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "state_signature": "000000000",
+                    "realm_index": 0,
+                    "realm_id": "APS-REALM-000",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": true,
+                  "state_class": null,
+                  "category": null,
+                  "operational_context_id": null,
+                  "context_digest": null,
+                  "runtime_mode": null,
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null
+                },
+                "inputSHA256": "9364069114feb2c9ee7b313323f81c07447150083f17ac1fc9f621c78aee8cd4"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-malformed-input",
+      "category": "malformed-input",
+      "input": {
+        "candidate": "110",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "STATE_VALIDITY",
+        "stateClass": null,
+        "recoveryCategory": null,
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-08185dcc8aa6ef77da4cf02e090d961d52e64347092f6c98e5f3a63a1bdf1a0e",
+              "chainRootReference": "aeostara-check-08185dcc8aa6ef77da4cf02e090d961d52e64347092f6c98e5f3a63a1bdf1a0e",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "STATE_VALIDITY",
+              "severity": "ERROR",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "MALFORMED",
+                  "status": "MALFORMED_INPUT",
+                  "state": null,
+                  "assessment_blocked": true,
+                  "state_class": null,
+                  "category": null,
+                  "operational_context_id": null,
+                  "context_digest": null,
+                  "runtime_mode": null,
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null
+                },
+                "inputSHA256": "455ddd6f40a16458083b7a16be92c5e07282abd291132fa1d069122031bdf73a"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-invalid-context",
+      "category": "invalid-context",
+      "input": {
+        "candidate": "000000000",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "STATE_VALIDITY",
+        "stateClass": null,
+        "recoveryCategory": null,
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-8689987d9206a352312d6300a85a9f2f3645dac6d0a2869987fb878679450c2b",
+              "chainRootReference": "aeostara-check-8689987d9206a352312d6300a85a9f2f3645dac6d0a2869987fb878679450c2b",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "STATE_VALIDITY",
+              "severity": "ERROR",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "state_signature": "000000000",
+                    "realm_index": 0,
+                    "realm_id": "APS-REALM-000",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": true,
+                  "state_class": null,
+                  "category": null,
+                  "operational_context_id": null,
+                  "context_digest": null,
+                  "runtime_mode": null,
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null
+                },
+                "inputSHA256": "066f877f23cf2466b74d0056f80649e6eb3512932b2bdce907c68523e954a600"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-target-resolution",
+      "category": "target-resolution",
+      "input": {
+        "candidate": "100110001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000",
+            "001100101"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "UNSTABLE",
+        "recoveryCategory": "TARGET_RESOLUTION_REQUIRED",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-9f06c4a7a62ac5b1580e2ee8d82a6877c632a53d9401bab69ef49e9ce0bff882",
+              "chainRootReference": "aeostara-check-9f06c4a7a62ac5b1580e2ee8d82a6877c632a53d9401bab69ef49e9ce0bff882",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      1,
+                      0,
+                      0,
+                      1,
+                      1,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "100110001",
+                    "realm_index": 305,
+                    "realm_id": "APS-REALM-305",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "UNSTABLE",
+                  "category": "TARGET_RESOLUTION_REQUIRED",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "b9d23966c5da7c5a38c9c24edfe7d26354f589bf8594a7e9b77239f781f7e86b",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [
+                    "000000000",
+                    "001100101"
+                  ],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null,
+                  "outcome": "TARGET_RESOLUTION_BLOCKED"
+                },
+                "inputSHA256": "8afb948fe9800d3fa5dbc763727ba1ddec5b241b56aea6b611aa8d1a09cd56b1"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-preferred-target",
+      "category": "preferred-target",
+      "input": {
+        "candidate": "100110001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000",
+            "001100101"
+          ],
+          "preferred_state": "000000000",
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL",
+        "observed": "000000000"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "CORRECTABLE",
+        "recoveryCategory": "APPLY_CORRECTION",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-1f6e218c0b5402f1bfc7effb52a8f02915dcb365281a5e72b28cfbc20f54d7a6",
+              "chainRootReference": "aeostara-check-1f6e218c0b5402f1bfc7effb52a8f02915dcb365281a5e72b28cfbc20f54d7a6",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      1,
+                      0,
+                      0,
+                      1,
+                      1,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "100110001",
+                    "realm_index": 305,
+                    "realm_id": "APS-REALM-305",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "CORRECTABLE",
+                  "category": "APPLY_CORRECTION",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "180c4c1a3ea130afc125cf5d3662206a9800653d9d71d7d118244fa979164539",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [
+                    "000000000",
+                    "001100101"
+                  ],
+                  "selected_target": "000000000",
+                  "codeword_id": "APS-CW-09",
+                  "delta": "100110001",
+                  "outcome": "RECOVERED"
+                },
+                "inputSHA256": "a694e3eea63df9168e7cad89fcada578f33a3c4245ff36b60d35ca089915285a"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-correction",
+      "category": "correction",
+      "input": {
+        "candidate": "100110001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL",
+        "observed": "000000000"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "CORRECTABLE",
+        "recoveryCategory": "APPLY_CORRECTION",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-885d2a0f2d7c9e65649bfa5449d358859453a79d8012d6f91840a9568fe5fc4c",
+              "chainRootReference": "aeostara-check-885d2a0f2d7c9e65649bfa5449d358859453a79d8012d6f91840a9568fe5fc4c",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      1,
+                      0,
+                      0,
+                      1,
+                      1,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "100110001",
+                    "realm_index": 305,
+                    "realm_id": "APS-REALM-305",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "CORRECTABLE",
+                  "category": "APPLY_CORRECTION",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [
+                    "000000000"
+                  ],
+                  "selected_target": "000000000",
+                  "codeword_id": "APS-CW-09",
+                  "delta": "100110001",
+                  "outcome": "RECOVERED"
+                },
+                "inputSHA256": "6d1e9d7c04856eee3d575be74d6ed7e3e10acc438d8c2f4f186828d18199486c"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-blocked-correction",
+      "category": "blocked-correction",
+      "input": {
+        "candidate": "100110001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL",
+        "observed": "000000001"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "CORRECTABLE",
+        "recoveryCategory": "APPLY_CORRECTION",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-ff10c7a29f7aecc10efb66aca8a0f719f388a269bb8358982a8ae53d8a6f9cc8",
+              "chainRootReference": "aeostara-check-ff10c7a29f7aecc10efb66aca8a0f719f388a269bb8358982a8ae53d8a6f9cc8",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "ERROR",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      1,
+                      0,
+                      0,
+                      1,
+                      1,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "100110001",
+                    "realm_index": 305,
+                    "realm_id": "APS-REALM-305",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "CORRECTABLE",
+                  "category": "APPLY_CORRECTION",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [
+                    "000000000"
+                  ],
+                  "selected_target": "000000000",
+                  "codeword_id": "APS-CW-09",
+                  "delta": "100110001",
+                  "outcome": "RECOVERY_FAILED",
+                  "next_category": "FALLBACK_REQUIRED"
+                },
+                "inputSHA256": "c32ce62a00ce07acdef843847c6b7693d4718758d1e45529273673bf21e9f024"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-fallback-escalate",
+      "category": "fallback-escalate",
+      "input": {
+        "candidate": "000000001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "DEGRADED",
+        "recoveryCategory": "FALLBACK_REQUIRED",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-ca2b045882923ad0db19169920a7fc7b95c5485fa54ce61003870fa019b3dbc9",
+              "chainRootReference": "aeostara-check-ca2b045882923ad0db19169920a7fc7b95c5485fa54ce61003870fa019b3dbc9",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "ERROR",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "000000001",
+                    "realm_index": 1,
+                    "realm_id": "APS-REALM-001",
+                    "orbit_id": "APS-ORBIT-01"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "DEGRADED",
+                  "category": "FALLBACK_REQUIRED",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null,
+                  "fallback": {
+                    "outcome": "ESCALATE_TO_CONTAINMENT",
+                    "replacement": null,
+                    "reassessment": null
+                  }
+                },
+                "inputSHA256": "f107d1bf454acb99cfa4d265cfdd352da83a9be6489fc98f46a8114982a0474a"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-fallback-ranked",
+      "category": "fallback-ranked",
+      "input": {
+        "candidate": "000000001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-001",
+            "candidates": [
+              {
+                "state": "100110001",
+                "configured_rank": 1,
+                "evidence": "record-1"
+              },
+              {
+                "state": "000000000",
+                "configured_rank": 2,
+                "evidence": "record-2"
+              }
+            ]
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "DEGRADED",
+        "recoveryCategory": "FALLBACK_REQUIRED",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-b0fe24460462f2f2506310f4c0b22ae7f9c7682d0d638f6c8af3bc9ee7f47664",
+              "chainRootReference": "aeostara-check-b0fe24460462f2f2506310f4c0b22ae7f9c7682d0d638f6c8af3bc9ee7f47664",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "000000001",
+                    "realm_index": 1,
+                    "realm_id": "APS-REALM-001",
+                    "orbit_id": "APS-ORBIT-01"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "DEGRADED",
+                  "category": "FALLBACK_REQUIRED",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "53241a94653e0eb386edd928e05d9f1296f47fae67b31517da0a76f806db954b",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null,
+                  "fallback": {
+                    "outcome": "RECOVERED_VIA_FALLBACK_REPLACEMENT",
+                    "replacement": "100110001",
+                    "reassessment": "CORRECTABLE"
+                  }
+                },
+                "inputSHA256": "5a087803ff2e9f52f112ef159438c591c92bb0cf23d092cff5473e94e11079e7"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-fallback-verified",
+      "category": "fallback-verified",
+      "input": {
+        "candidate": "000000001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-002",
+            "candidates": [
+              {
+                "state": "100110001",
+                "verification_sequence": 7,
+                "evidence": "record-7"
+              },
+              {
+                "state": "000000000",
+                "verification_sequence": 9,
+                "evidence": "record-9"
+              }
+            ]
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "DEGRADED",
+        "recoveryCategory": "FALLBACK_REQUIRED",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-d17edef8828b22c739746a35b1a723ada965848eb4e276ed29e1599e06155edf",
+              "chainRootReference": "aeostara-check-d17edef8828b22c739746a35b1a723ada965848eb4e276ed29e1599e06155edf",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "000000001",
+                    "realm_index": 1,
+                    "realm_id": "APS-REALM-001",
+                    "orbit_id": "APS-ORBIT-01"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "DEGRADED",
+                  "category": "FALLBACK_REQUIRED",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "219c8e98d6372af236f945724e528dc1bb2823a5fcb3755bc9c27cc3e23a98dc",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null,
+                  "fallback": {
+                    "outcome": "RECOVERED_VIA_FALLBACK_REPLACEMENT",
+                    "replacement": "000000000",
+                    "reassessment": "STABLE"
+                  }
+                },
+                "inputSHA256": "c626414fb45867555b61d8b67196b8063e8d7db820b6e595c5bec5d58627c917"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-fallback-no-candidate",
+      "category": "fallback-no-candidate",
+      "input": {
+        "candidate": "000000001",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-001",
+            "candidates": []
+          }
+        },
+        "runtime": "NORMAL"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "DEGRADED",
+        "recoveryCategory": "FALLBACK_REQUIRED",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-cf1e1ddb2e14bbe00c0ddda11f99f52d02583a3434bd8ba028ca5c48bed6ee71",
+              "chainRootReference": "aeostara-check-cf1e1ddb2e14bbe00c0ddda11f99f52d02583a3434bd8ba028ca5c48bed6ee71",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "ERROR",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "state_signature": "000000001",
+                    "realm_index": 1,
+                    "realm_id": "APS-REALM-001",
+                    "orbit_id": "APS-ORBIT-01"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "DEGRADED",
+                  "category": "FALLBACK_REQUIRED",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "635a65f01b02f6deb1bf4bfc649a0b3cdc89e404fe7485349159b4f2da76b53c",
+                  "runtime_mode": "NORMAL",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null,
+                  "fallback": {
+                    "outcome": "ESCALATE_TO_CONTAINMENT",
+                    "replacement": null,
+                    "reassessment": null
+                  }
+                },
+                "inputSHA256": "6c1ccb49c572b2cd9da178b1dd4a0ea814f7950efe03f9ca9d52c334e494683e"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-contained",
+      "category": "contained",
+      "input": {
+        "candidate": "000000000",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "CONTAINED"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "CONTAINED",
+        "recoveryCategory": "CONTAINMENT_ACTIVE",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-8b046089350ace1fb4e1f6e8ecbe96fddb17c7fbfdf5c96ee9010d5a61625477",
+              "chainRootReference": "aeostara-check-8b046089350ace1fb4e1f6e8ecbe96fddb17c7fbfdf5c96ee9010d5a61625477",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "state_signature": "000000000",
+                    "realm_index": 0,
+                    "realm_id": "APS-REALM-000",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "CONTAINED",
+                  "category": "CONTAINMENT_ACTIVE",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+                  "runtime_mode": "CONTAINED",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null
+                },
+                "inputSHA256": "ab91de93a71950c7e3ea936c5572d3c27218b3aa33967fccda9e4df2dbeafdce"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-failed",
+      "category": "failed",
+      "input": {
+        "candidate": "000000000",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "FAILED"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "FAILED",
+        "recoveryCategory": "EXTERNAL_ESCALATION_REQUIRED",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-dc664e95da2971e47031727e448a58ade323cb2ce5849f399082028ce755ef6f",
+              "chainRootReference": "aeostara-check-dc664e95da2971e47031727e448a58ade323cb2ce5849f399082028ce755ef6f",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "state_signature": "000000000",
+                    "realm_index": 0,
+                    "realm_id": "APS-REALM-000",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "FAILED",
+                  "category": "EXTERNAL_ESCALATION_REQUIRED",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+                  "runtime_mode": "FAILED",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null
+                },
+                "inputSHA256": "e886c75a61dbbd80358c3575160f308712e74c61c8a21a944bfed1b633cbfe06"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    },
+    {
+      "fixtureID": "recovery-safe-halt",
+      "category": "safe-halt",
+      "input": {
+        "candidate": "000000000",
+        "context": {
+          "context_version": "1",
+          "registry_versions": {
+            "aps": "2.0"
+          },
+          "propagation_risk_policy": "block",
+          "containment_policy": "restrict",
+          "halt_policy": "terminal",
+          "context_id": "aeostara-fixture",
+          "allowed_stable_states": [
+            "000000000"
+          ],
+          "preferred_state": null,
+          "fallback_policy_instance": {
+            "policy_id": "FALLBACK-STATE-999",
+            "candidates": []
+          }
+        },
+        "runtime": "SAFE_HALT"
+      },
+      "sourceReferences": [
+        "ASH_BASELINE_REFERENCE.md",
+        "specs/ash_baseline/recoverability_binding.md"
+      ],
+      "expected": {
+        "diagnosticKind": "RECOVERY",
+        "stateClass": "SAFE_HALT",
+        "recoveryCategory": "TERMINAL_NO_RECOVERY",
+        "mustMutate": false,
+        "requiredSchemaOutputs": [
+          {
+            "schema": "DiagnosticEnvelope.schema.json",
+            "instance": {
+              "diagnosticID": "aeostara-check-9f929043d57650ed2954bb34245935a0ee41a0f1a29bb802c5a8564479a34887",
+              "chainRootReference": "aeostara-check-9f929043d57650ed2954bb34245935a0ee41a0f1a29bb802c5a8564479a34887",
+              "parentDiagnosticID": null,
+              "diagnosticKind": "RECOVERY",
+              "severity": "INFO",
+              "message": "Aeostara assessment of supplied input and policy evidence.",
+              "ruleReferences": [
+                {
+                  "ruleID": "ASH-STATE-VALIDITY-001",
+                  "sourceReference": "specs/ash_baseline/recoverability_binding.md",
+                  "ruleFamily": "state-validity"
+                }
+              ],
+              "sourceReferences": [
+                "specs/ash_baseline/recoverability_binding.md"
+              ],
+              "evidence": {
+                "result": {
+                  "input_status": "WELL_FORMED",
+                  "status": "WELL_FORMED_REALM",
+                  "state": {
+                    "bits": [
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "state_signature": "000000000",
+                    "realm_index": 0,
+                    "realm_id": "APS-REALM-000",
+                    "orbit_id": "APS-ORBIT-00"
+                  },
+                  "assessment_blocked": false,
+                  "state_class": "SAFE_HALT",
+                  "category": "TERMINAL_NO_RECOVERY",
+                  "operational_context_id": "aeostara-fixture",
+                  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+                  "runtime_mode": "SAFE_HALT",
+                  "candidate_targets": [],
+                  "selected_target": null,
+                  "codeword_id": null,
+                  "delta": null
+                },
+                "inputSHA256": "adaa49b8e96da659fa4e9094e3bf89febaded93c23f55ea252465c0148c099af"
+              }
+            }
+          }
+        ],
+        "mustEmitDiagnostics": true,
+        "mustEmitAuditEvents": true,
+        "negativeAssertionsExecuted": []
+      },
+      "negativeAssertions": []
+    }
+  ]
+}

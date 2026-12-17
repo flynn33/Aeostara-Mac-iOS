@@ -1,7 +1,7 @@
 {
   "ashSemanticStateID": "ashsemanticstate-ashsemanticstateid",
   "ashState": {
-    "stateID": "ash-state-stable",
+    "stateID": "APS-REALM-000",
     "coordinates": [
       0,
       0,
@@ -14,13 +14,13 @@
       0
     ],
     "sourceReference": "specs/ash_baseline/ash_state_space_binding.md",
-    "canonicalHash": "ff784047beb4e8645d7fb6484b65579af3b6fb4c49459eabe9b047298321f714"
+    "canonicalHash": "2ec39b8e5281419b8e38ee0825032600b5f9708a1c3289347a7e3507991facae"
   },
   "admissibilityResult": {
     "resultID": "admissibilityresult-resultid",
-    "stateReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
-    "status": "VALID",
-    "orbitReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
+    "stateReference": "000000000",
+    "status": "WELL_FORMED_REALM",
+    "orbitReference": "APS-ORBIT-00",
     "diagnosticReference": {
       "diagnosticID": "diagnostic-state-validity-root",
       "chainRootReference": "diagnostic-state-validity-root",
@@ -32,11 +32,12 @@
           "ruleFamily": "state-validity"
         }
       ]
-    }
+    },
+    "inputStatus": "WELL_FORMED"
   },
   "realmIdentity": {
-    "realmID": "realmidentity-realmid",
-    "stateReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
+    "realmID": "APS-REALM-000",
+    "stateReference": "000000000",
     "encoding": "F2^9-binary-vector",
     "diagnosticReference": {
       "diagnosticID": "diagnostic-state-validity-root",

@@ -194,20 +194,20 @@ public struct SDKDiagnosticIdentity: Codable, Equatable, Sendable {
             && bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "FMWK"
             && bundle.object(forInfoDictionaryKey: "CFBundleExecutable") as? String == "AeostaraMacDomain"
         module = "AeostaraMacDomain"
-        version = "0.1.0-rc.1"
+        version = "0.1.0-rc.2"
         let source = ownsSDKMetadata ? bundle.object(forInfoDictionaryKey: "AeostaraSourceCommit") as? String : nil
         sourceCommit = source.flatMap { $0.range(of: "^[0-9a-f]{40}$", options: .regularExpression) == nil ? nil : $0 }
         let rawBuild = sourceCommit == nil ? nil : bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         build = rawBuild.flatMap { $0.range(of: "^[0-9]{1,12}$", options: .regularExpression) == nil ? nil : $0 }
         let compiler = sourceCommit == nil ? nil : bundle.object(forInfoDictionaryKey: "AeostaraToolchain") as? String
         toolchain = compiler.flatMap { $0.utf8.count <= 96 && $0.range(of: "^swiftlang-[0-9.]+-clang-[0-9.]+$", options: .regularExpression) != nil ? $0 : nil }
-        baseCommit = "774b981ef2267a41c1b1a59497b2b0746a86f32b"
-        ashCommit = "e123f5d7fdbb381179971f721a3292c31eb1cbc2"
+        baseCommit = "22cf8e5d15f8738ac39abfed1b0337fd135dd12a"
+        ashCommit = "72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123"
     }
     public static var current: SDKDiagnosticIdentity { .init() }
     public var isValid: Bool {
-        module == "AeostaraMacDomain" && version == "0.1.0-rc.1" && baseCommit == "774b981ef2267a41c1b1a59497b2b0746a86f32b"
-        && ashCommit == "e123f5d7fdbb381179971f721a3292c31eb1cbc2"
+        module == "AeostaraMacDomain" && version == "0.1.0-rc.2" && baseCommit == "22cf8e5d15f8738ac39abfed1b0337fd135dd12a"
+        && ashCommit == "72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123"
         && (build.map { $0.range(of: "^[0-9]{1,12}$", options: .regularExpression) != nil } ?? true)
         && (sourceCommit.map { $0.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil } ?? true)
         && (sourceCommit != nil || (build == nil && toolchain == nil))

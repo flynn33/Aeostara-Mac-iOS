@@ -1,0 +1,18 @@
+{
+  "context_version": "1",
+  "registry_versions": {
+    "aps": "2.0"
+  },
+  "propagation_risk_policy": "block",
+  "containment_policy": "restrict",
+  "halt_policy": "terminal",
+  "context_id": "aeostara-fixture",
+  "allowed_stable_states": [
+    "000000000"
+  ],
+  "preferred_state": null,
+  "fallback_policy_instance": {
+    "policy_id": "FALLBACK-STATE-999",
+    "candidates": []
+  }
+}

@@ -1,12 +1,12 @@
 {
   "fallbackDecisionID": "fallbackdecision-fallbackdecisionid",
-  "registryReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
-  "selectedCandidateID": "fallbackdecision-selectedcandidateid",
-  "status": "SELECTED",
+  "registryReference": "FALLBACK-STATE-001",
+  "selectedCandidateID": "APS-REALM-000",
+  "status": "RECOVERED_VIA_FALLBACK_REPLACEMENT",
   "diagnosticReference": {
     "diagnosticID": "diagnostic-state-validity-root",
     "chainRootReference": "diagnostic-state-validity-root",
-    "diagnosticKind": "STATE_VALIDITY",
+    "diagnosticKind": "FALLBACK",
     "ruleReferences": [
       {
         "ruleID": "ASH-STATE-VALIDITY-001",
@@ -14,5 +14,6 @@
         "ruleFamily": "state-validity"
       }
     ]
-  }
+  },
+  "reassessment": "STABLE"
 }

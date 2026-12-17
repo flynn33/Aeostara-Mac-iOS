@@ -1,8 +1,8 @@
 {
   "resultID": "admissibilityresult-resultid",
-  "stateReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
-  "status": "VALID",
-  "orbitReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
+  "stateReference": "000000000",
+  "status": "WELL_FORMED_REALM",
+  "orbitReference": "APS-ORBIT-00",
   "diagnosticReference": {
     "diagnosticID": "diagnostic-state-validity-root",
     "chainRootReference": "diagnostic-state-validity-root",
@@ -14,5 +14,6 @@
         "ruleFamily": "state-validity"
       }
     ]
-  }
+  },
+  "inputStatus": "WELL_FORMED"
 }

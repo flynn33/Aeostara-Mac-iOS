@@ -101,7 +101,9 @@ public struct RegisteredTransition {
     public let codeword: [Int]
     public init(definition: AeostaraContract.TransitionDefinition, codeword: [Int]) throws {
         try NativeAshBindingProvider.validate(codeword)
-        guard NativeAshBindingProvider.codewords.contains(codeword), definition.codewordReference == "ASH-CANONICAL-C/" + codeword.map(String.init).joined() else { throw ProjectionProblem.invalidContext }
+        guard let rank = NativeAshBindingProvider.codewords.firstIndex(of: codeword),
+              definition.codewordReference == NativeAshBindingProvider.rankID(rank),
+              definition.transitionID == NativeAshBindingProvider.transitionID(rank) else { throw ProjectionProblem.invalidContext }
         self.definition = definition; self.codeword = codeword
     }
 }
@@ -114,12 +116,21 @@ public struct NativeFallbackPolicy {
     public let sourceReferences: [String]
     public init(policyID: String, orderingRank: Int, candidate: [Int], applicabilityPredicates: [String], validationPredicates: [String], sourceReferences: [String]) throws {
         try NativeAshBindingProvider.validate(candidate)
-        guard !policyID.isEmpty, !applicabilityPredicates.isEmpty, !validationPredicates.isEmpty, !sourceReferences.isEmpty else { throw ProjectionProblem.invalidContext }
+        guard !policyID.isEmpty, orderingRank >= 0, !applicabilityPredicates.isEmpty, !validationPredicates.isEmpty, !sourceReferences.isEmpty, sourceReferences.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { throw ProjectionProblem.invalidContext }
         self.policyID = policyID; self.orderingRank = orderingRank; self.candidate = candidate
         self.applicabilityPredicates = applicabilityPredicates; self.validationPredicates = validationPredicates; self.sourceReferences = sourceReferences
     }
 }
+public enum NativeFallbackRegistry: String {
+    case configuredRank = "FALLBACK-STATE-001"
+    case verificationSequence = "FALLBACK-STATE-002"
+    case containment = "FALLBACK-STATE-999"
+}
+
 public struct SemanticContext {
+    public let operationalContext: AeostaraContract.OperationalContext
+    public let runtimeMode: AeostaraContract.StateAssessment.RuntimeMode
+    public let fallbackRegistry: NativeFallbackRegistry
     public let applicationScope: String
     public let projectionSpec: AeostaraContract.SemanticProjectionSpec
     public let intentConstraints: IntentConstraintSet
@@ -130,9 +141,11 @@ public struct SemanticContext {
     public let predicates: [SemanticPredicate]
     public let inputDiagnosticChains: [AeostaraContract.DiagnosticChain]
     public let identity: String
-    public init(applicationScope: String, projectionSpec: AeostaraContract.SemanticProjectionSpec, intentConstraints: IntentConstraintSet, knownValidStates: KnownValidStateContext, mappingRules: [any SemanticMappingRule], transitions: [RegisteredTransition] = [], fallbackPolicies: [NativeFallbackPolicy] = [], predicates: [SemanticPredicate] = [], inputDiagnosticChains: [AeostaraContract.DiagnosticChain] = []) throws {
+    public init(applicationScope: String, projectionSpec: AeostaraContract.SemanticProjectionSpec, intentConstraints: IntentConstraintSet, knownValidStates: KnownValidStateContext, mappingRules: [any SemanticMappingRule], transitions: [RegisteredTransition] = [], fallbackPolicies: [NativeFallbackPolicy] = [], predicates: [SemanticPredicate] = [], inputDiagnosticChains: [AeostaraContract.DiagnosticChain] = [],
+                preferredState: [Int]? = nil, runtimeMode: AeostaraContract.StateAssessment.RuntimeMode = .normal,
+                fallbackRegistry: NativeFallbackRegistry = .configuredRank) throws {
         guard applicationScope.utf8.elementsEqual(intentConstraints.scopeID.utf8), applicationScope.utf8.elementsEqual(knownValidStates.scopeID.utf8), !applicationScope.isEmpty else { throw ProjectionProblem.invalidContext }
-        guard Set(projectionSpec.dimensions.map { $0.dimensionID.rawValue }) == Set((0..<9).map { "b\($0)" }) else { throw ProjectionProblem.invalidContext }
+        guard projectionSpec.dimensions.map({ $0.dimensionID.rawValue }) == (0..<9).map({ "b\($0)" }) else { throw ProjectionProblem.invalidContext }
         for identifiers in [mappingRules.map(\.identifier), transitions.map { $0.definition.transitionID }, fallbackPolicies.map(\.policyID), predicates.map(\.identifier)] {
             guard Set(identifiers).count == identifiers.count, identifiers.allSatisfy({ $0.range(of: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$", options: .regularExpression) != nil }) else { throw ProjectionProblem.invalidContext }
         }
@@ -141,10 +154,25 @@ public struct SemanticContext {
         guard intentConstraints.pointers.allSatisfy({ bound.contains(Array($0.utf8)) }) else { throw ProjectionProblem.invalidContext }
         try NativeDiagnosticContext.validate(inputDiagnosticChains)
         for binding in projectionSpec.dimensions { try NativeDiagnosticContext.resolve(binding.diagnosticReference, in: inputDiagnosticChains) }
+        if let preferredState { try NativeAshBindingProvider.validate(preferredState) }
+        self.fallbackRegistry = fallbackRegistry
+        self.runtimeMode = runtimeMode
+        let rows = try fallbackPolicies.map { entry in
+            try AeostaraContract.OperationalContext.Candidate(
+                state: NativeAshBindingProvider.signature(entry.candidate), evidence: entry.sourceReferences.joined(separator: "\n"),
+                configuredRank: fallbackRegistry == .configuredRank ? entry.orderingRank : nil,
+                verificationSequence: fallbackRegistry == .verificationSequence ? entry.orderingRank : nil)
+        }
+        operationalContext = try .init(contextID: applicationScope,
+            allowedStableStates: knownValidStates.states.map(NativeAshBindingProvider.signature),
+            preferredState: preferredState.map(NativeAshBindingProvider.signature),
+            fallbackPolicyInstance: .init(policyID: fallbackRegistry.rawValue, candidates: rows))
         self.inputDiagnosticChains = inputDiagnosticChains
         self.applicationScope = applicationScope; self.projectionSpec = projectionSpec; self.intentConstraints = intentConstraints; self.knownValidStates = knownValidStates
         self.mappingRules = mappingRules; self.transitions = transitions; self.fallbackPolicies = fallbackPolicies; self.predicates = predicates
         identity = try JSONValue.object([
+            JSONMember("ash", .string(NativeAshBindingProvider.sourceReference)), JSONMember("base", .string(NativeAshBindingProvider.baseReference)),
+            JSONMember("assessment", operationalContext.contractJSON), JSONMember("runtime", .string(runtimeMode.rawValue)),
             JSONMember("scope", .string(applicationScope)), JSONMember("projection", projectionSpec.contractJSON),
             JSONMember("inputDiagnostics", .array(inputDiagnosticChains.map(\.contractJSON))),
             JSONMember("knownValid", .array(knownValidStates.states.map { .array($0.map { .integer(String($0)) }) })),
@@ -192,7 +220,7 @@ public final class NativeSemanticProjector: AeostaraContract.ISemanticProjector 
             let coordinates = try projectCoordinates(observed: observed, desired: desired)
             let reference = try trace.append(kind: .mapping, ruleID: "ASH-STATE-STRUCTURE-001", message: "All nine coordinates mapped from explicit evidence")
             let hash = try JSONValue.array(coordinates.map { .integer(String($0)) }).canonicalHash()
-            let state = try AeostaraContract.AshState(stateID: "state-" + hash, coordinates: coordinates, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: hash)
+            let state = try AeostaraContract.AshState(stateID: NativeAshBindingProvider.realmID(coordinates), coordinates: coordinates, sourceReference: NativeAshBindingProvider.sourceReference, canonicalHash: hash)
             try retain(trace)
             return try .init(mappingResultID: "mapping-" + hash, status: .mapped, projectedState: state, dimensionBindings: projectionSpec.dimensions, ambiguities: [], diagnosticReferences: [reference])
         } catch { let failure = try trace.failure(error, stage: .project); try retain(trace); throw failure }

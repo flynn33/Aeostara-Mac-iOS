@@ -1,4 +1,4 @@
-# Apple SDK platform policy — macOS 0.1.0-rc.1
+# Apple SDK platform policy — macOS 0.1.0-rc.2
 
 This supplement applies to the native producer branch and preserves the root conformance rules. It does not select a Forsetti runtime. The exact base/ASH authorities in `Docs/NATIVE_BASELINE.md` control semantic behavior. `Docs/Conformance_Trace.md` maps current symbols and test evidence.
 

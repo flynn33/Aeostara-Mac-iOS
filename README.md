@@ -1,6 +1,6 @@
-# Aeostara native macOS SDK 0.1.0-rc.1
+# Aeostara native macOS SDK 0.1.0-rc.2
 
-This permanent `platform/macos` branch owns the native macOS implementation. It realizes the frozen Aeostara base and upstream ASH authorities with explicit application-owned semantics, policy, resources and lifecycle. The coordinated candidate distributes `AeostaraMacDomain` and `AeostaraMacServices` as binary Swift packages.
+This permanent `platform/macos` branch owns the native macOS implementation. The rc.2 sources adopt the ASH-Model 1.1.0 coordinate order and the APS 2.0 development assessment rules. Review the [breaking changes](SDK/Documentation/Migration.md) before upgrading. It realizes the pinned Aeostara base and upstream ASH authorities with explicit application-owned semantics, policy, resources and lifecycle. The coordinated candidate distributes `AeostaraMacDomain` and `AeostaraMacServices` as binary Swift packages.
 
 | Product | Closure |
 |---|---|
@@ -15,7 +15,7 @@ Use only the named public SDK products and their declared dependency closure. Do
 
 ## Authorities and verification
 
-Aeostara is a downstream ASH-based native realization. Base `v1.0.0`: `774b981ef2267a41c1b1a59497b2b0746a86f32b`. Verified ASH lineage: `e123f5d7fdbb381179971f721a3292c31eb1cbc2`. [Native baseline](Docs/NATIVE_BASELINE.md) identifies the accepted design; [conformance trace](Docs/Conformance_Trace.md) maps current native interfaces and verification. Legacy specification/phase reports are historical material, not SDK qualification.
+Aeostara is a downstream ASH-based native realization. Aeostara `2.0.0-dev.1` pins `22cf8e5d15f8738ac39abfed1b0337fd135dd12a`. The paired APS commit is `72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123`. [Native baseline](Docs/NATIVE_BASELINE.md) identifies the accepted design; [conformance trace](Docs/Conformance_Trace.md) maps current native interfaces and verification. Legacy specification/phase reports are historical material, not SDK qualification.
 
 Source checks use `swift test` (Debug and Release); iOS runtime checks use Xcode on actual installed simulators. `Tools/SDK/build_sdk.py` requires exact clean committed source for final archives; `Tools/SDK/package_sdk.py` stages only the SDK allowlist and verifies framework byte inventories. The coordinated guide distinguishes source tests, final artifacts, external binary consumers, draft downloads and published downloads.
 

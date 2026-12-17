@@ -28,7 +28,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -57,7 +57,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -86,7 +86,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -115,7 +115,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -144,7 +144,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -173,7 +173,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -202,7 +202,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -231,7 +231,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -260,7 +260,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ]
@@ -320,7 +320,7 @@
           "ruleReferences": [
             {
               "ruleID": "ASH-STATE-STRUCTURE-001",
-              "sourceReference": "ASH-Pattern-System@e123f5d7fdbb381179971f721a3292c31eb1cbc2",
+              "sourceReference": "ASH-Pattern-System@72b0a4e3dbf1f16f04c4a97a2f4626d8ddc48123",
               "ruleFamily": "STATE"
             }
           ],

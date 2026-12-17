@@ -21,7 +21,9 @@
       "exampleSet": "schema_examples"
     }
   },
-  "admissibilityStatus": "VALID",
-  "normalizationStatus": "ALREADY_VALID",
-  "recoverabilityRelevance": "NO_ACTION"
+  "admissibilityStatus": "WELL_FORMED_REALM",
+  "rawCandidateReference": "fixture-state-zero",
+  "inputStatus": "WELL_FORMED",
+  "stateReference": "000000000",
+  "orbitReference": "APS-ORBIT-00"
 }

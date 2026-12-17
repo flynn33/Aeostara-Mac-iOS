@@ -1,4 +1,4 @@
-# Aeostara macOS SDK 0.1.0-rc.1
+# Aeostara macOS SDK 0.1.0-rc.2
 
 This release candidate distributes native dynamic frameworks as an extracted local binary Swift package. Select `AeostaraMacDomain` for pure contracts and semantics, or `AeostaraMacServices` with its declared `AeostaraMacDomain` dependency for native resources and lean diagnostics. Minimum macOS 13; Swift package tools 5.9.
 

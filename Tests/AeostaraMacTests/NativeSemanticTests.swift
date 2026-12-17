@@ -18,7 +18,9 @@ final class NativeSemanticTests: XCTestCase {
             ruleReferences: [.init(ruleID: "ASH-STATE-STRUCTURE-001", sourceReference: NativeAshBindingProvider.sourceReference, ruleFamily: "STATE")])
     }
     private func context(rule: String = "APP-BOOL", mapping: (any SemanticMappingRule)? = nil,
-                         fallbackPolicies: [NativeFallbackPolicy] = [], predicates: [SemanticPredicate] = [], transitions: [RegisteredTransition] = []) throws -> SemanticContext {
+                         fallbackPolicies: [NativeFallbackPolicy] = [], predicates: [SemanticPredicate] = [], transitions: [RegisteredTransition] = [],
+                         stableStates: [[Int]] = [[Int](repeating: 0, count: 9)], preferredState: [Int]? = nil,
+                         runtimeMode: AeostaraContract.StateAssessment.RuntimeMode = .normal) throws -> SemanticContext {
         let ref = try reference()
 
         let inputEnvelope = try AeostaraContract.DiagnosticEnvelope(diagnosticID: ref.diagnosticID, chainRootReference: ref.chainRootReference, parentDiagnosticID: nil, diagnosticKind: .mapping, severity: .info, message: "Application declares explicit projection bindings", ruleReferences: ref.ruleReferences, sourceReferences: ["explicit-test-application"], evidence: .object([JSONMember("declaration", .string("explicit-application-projection"))]))
@@ -31,8 +33,8 @@ final class NativeSemanticTests: XCTestCase {
         let spec = try AeostaraContract.SemanticProjectionSpec(projectionSpecID: "application-bools-v1", dimensions: bindings, version: "1", sourceReferences: ["explicit-test-application"])
         return try SemanticContext(applicationScope: "native-test-scope", projectionSpec: spec,
             intentConstraints: .init(scopeID: "native-test-scope", pointers: pointers, sourceReferences: ["explicit-test-application"]),
-            knownValidStates: .init(scopeID: "native-test-scope", states: [[Int](repeating: 0, count: 9)], sourceReferences: ["explicit-test-recognition"]),
-            mappingRules: [mapping ?? BooleanMappingRule(identifier: "APP-BOOL", sourceReference: "explicit-test-application")], transitions: transitions, fallbackPolicies: fallbackPolicies, predicates: predicates, inputDiagnosticChains: [inputChain])
+            knownValidStates: .init(scopeID: "native-test-scope", states: stableStates, sourceReferences: ["explicit-test-recognition"]),
+            mappingRules: [mapping ?? BooleanMappingRule(identifier: "APP-BOOL", sourceReference: "explicit-test-application")], transitions: transitions, fallbackPolicies: fallbackPolicies, predicates: predicates, inputDiagnosticChains: [inputChain], preferredState: preferredState, runtimeMode: runtimeMode)
     }
     private func policy() throws -> AeostaraContract.PolicyBundle {
         try .init(policyBundleID: "test-policy", sourceReferences: ["explicit-test-application"], rules: [.object([JSONMember("effect", .string("ALLOW"))])], bundleHash: "test-policy-shape-only")
@@ -65,12 +67,12 @@ final class NativeSemanticTests: XCTestCase {
         }
         XCTAssertEqual(try ContractCoding.canonicalDecode(AeostaraContract.DryRunResult.self, from: ContractCoding.canonicalEncode(result)), result)
     }
-    func testCanonicalCompatibilityComputesNormalizationFromActualProof() throws {
+    func testUniqueReachableTargetProducesCorrection() throws {
         let input = [1,1,1,1,0,0,0,0,0]
         let engine = try engine(input)
         let result = try engine.dryRun(policyBundle: policy())
-        XCTAssertEqual(result.recoveryPlan.stateClass, .unstable)
-        XCTAssertEqual(result.recoveryPlan.recoveryCategory, .normalizeState)
+        XCTAssertEqual(result.recoveryPlan.stateClass, .correctable)
+        XCTAssertEqual(result.recoveryPlan.recoveryCategory, .applyCorrection)
         XCTAssertEqual(result.recoveryPlan.recoverySteps.flatMap(\.jsonMutationOperations).count, 4)
         XCTAssertTrue(result.wouldMutate)
         XCTAssertEqual(result.verificationPlan.expectedSemanticState.coordinates, [Int](repeating: 0, count: 9))
@@ -110,8 +112,8 @@ final class NativeSemanticTests: XCTestCase {
                 let behavioralOutput: Data
                 if succeeds {
                     let result = try runtime.dryRun(policyBundle: policy())
-                    XCTAssertEqual(result.recoveryPlan.stateClass, .unstable)
-                    XCTAssertEqual(result.recoveryPlan.recoveryCategory, .normalizeState)
+                    XCTAssertEqual(result.recoveryPlan.stateClass, .correctable)
+                    XCTAssertEqual(result.recoveryPlan.recoveryCategory, .applyCorrection)
                     XCTAssertEqual(result.recoveryPlan.recoverySteps.flatMap(\.jsonMutationOperations).count, 4)
                     behavioralOutput = try ContractCoding.canonicalEncode(result)
                 } else {
@@ -212,7 +214,17 @@ final class NativeSemanticTests: XCTestCase {
         XCTAssertThrowsError(try engine.dryRun(observedState: falseEvidence, desiredIntent: engine.desiredIntent(), projectionSpec: engine.context.projectionSpec, policyBundle: policy()))
     }
     func testFixedASHAlgebraExhaustiveStatesAndOrbits() throws {
-        let ash = NativeAshBindingProvider(), known = try context().knownValidStates
+        let ash = NativeAshBindingProvider()
+        let generators = [0b111100000, 0b110011000, 0b101010100, 0b100110001]
+        var masks = [0]
+        for generator in generators { masks += masks.map { $0 ^ generator } }
+        masks.sort()
+        func bits(_ n: Int) -> [Int] { (0..<9).map { (n >> (8 - $0)) & 1 } }
+        XCTAssertEqual(NativeAshBindingProvider.codewords, masks.map(bits))
+        XCTAssertTrue(masks.allSatisfy { $0.nonzeroBitCount.isMultiple(of: 4) && ($0 & 2) == 0 })
+        XCTAssertEqual(masks.dropFirst().map(\.nonzeroBitCount).min(), 4)
+        XCTAssertFalse(masks.contains(306))
+        XCTAssertThrowsError(try ash.transform(bits(0), codeword: bits(306)))
         let words = NativeAshBindingProvider.codewords
         XCTAssertEqual(Set(words).count, 16)
         XCTAssertEqual(words.filter { $0.reduce(0,+) == 4 }.count, 14)
@@ -224,12 +236,158 @@ final class NativeSemanticTests: XCTestCase {
             let orbit = try ash.orbit(of: state)
             XCTAssertEqual(Set(orbit).count, 16)
             orbits.insert(orbit[0].map(String.init).joined())
-            let status = try ash.admissibility(of: state, knownValid: known)
-            XCTAssertEqual(status == .valid, integer == 0)
-            XCTAssertEqual(status != .transformationIncompatible, words.contains(state))
-            for word in words { XCTAssertEqual(try ash.orbit(of: ash.transform(state, codeword: word)), orbit) }
+            XCTAssertEqual(ash.admissibility(of: state), .wellFormedRealm)
+            for (rank, word) in words.enumerated() {
+                let actual = try ash.transform(state, codeword: word)
+                XCTAssertEqual(actual, bits(integer ^ masks[rank]))
+                XCTAssertEqual(try ash.orbit(of: actual), orbit)
+            }
         }
         XCTAssertEqual(orbits.count, 32)
+    }
+    func testPublicRegistryAll8192ActionsIncludingOddRealms() throws {
+        let generators = [480, 408, 340, 305]
+        var masks = [0]
+        for g in generators { masks += masks.map { $0 ^ g } }
+        masks.sort()
+        func bits(_ n: Int) -> [Int] { (0..<9).map { (n >> (8 - $0)) & 1 } }
+        let definitions = try masks.enumerated().map { rank, mask -> RegisteredTransition in
+            let definition = try AeostaraContract.TransitionDefinition(transitionID: String(format: "APS-TRANSITION-CW-%02d", rank),
+                codewordReference: String(format: "APS-CW-%02d", rank), preconditions: ["enabled"], diagnosticRules: reference().ruleReferences)
+            return try RegisteredTransition(definition: definition, codeword: bits(mask))
+        }
+        let ctx = try context(predicates: [.init(identifier: "enabled", sourceReference: "test") { _,_,_,_ in true }], transitions: definitions)
+        let runtime = try engine(bits(0), context: ctx)
+        let states = try (0..<512).map { try state(bits($0)) }
+        var orbits = Set<String>()
+        for (n, source) in states.enumerated() {
+            let provider = NativeAshBindingProvider(context: ctx, observed: runtime.observed, desired: runtime.desired)
+            let proof = try provider.evaluateAdmissibility(state: source)
+            XCTAssertEqual(proof.status, .wellFormedRealm)
+            let orbit = try XCTUnwrap(proof.orbitReference)
+            orbits.insert(orbit)
+            XCTAssertEqual(try provider.resolveRealmIdentity(state: source).realmID, String(format: "APS-REALM-%03d", n))
+            for (rank, entry) in definitions.enumerated() {
+                let result = try provider.resolveTransition(state: source, definition: entry.definition)
+                let target = states[n ^ masks[rank]]
+                XCTAssertEqual(result.outputState.coordinates, target.coordinates)
+                XCTAssertEqual(result.outputState.stateID, target.stateID)
+                XCTAssertEqual(result.outputState.canonicalHash, target.canonicalHash)
+                XCTAssertEqual(try NativeAshBindingProvider.orbitID(result.outputState.coordinates), orbit)
+            }
+        }
+        XCTAssertEqual(orbits.count, 32)
+        XCTAssertThrowsError(try RegisteredTransition(definition: definitions[9].definition, codeword: bits(306)))
+        XCTAssertThrowsError(try RegisteredTransition(definition: definitions[9].definition, codeword: bits(480)))
+    }
+
+    func testAmbiguousTargetBlocksPlanAndServiceUntilExplicitPreference() throws {
+        let mask = [1,0,0,1,1,0,0,0,1]
+        let zero = [Int](repeating: 0, count: 9)
+        let targets = [[0,0,1,1,0,0,1,0,1], zero]
+        let ambiguous = try context(stableStates: targets)
+        let plan = try engine(mask, context: ambiguous).dryRun(policyBundle: policy())
+        XCTAssertEqual(plan.recoveryPlan.stateClass, .unstable)
+        XCTAssertEqual(plan.recoveryPlan.planDisposition, .targetResolutionRequired)
+        XCTAssertEqual(plan.recoveryPlan.recoveryCategory, .targetResolutionRequired)
+        XCTAssertTrue(plan.recoveryPlan.recoverySteps.isEmpty)
+        XCTAssertFalse(plan.wouldMutate)
+        XCTAssertFalse(plan.recoveryPlan.requiresBackup)
+        try withNativeService(bits: mask, customContext: ambiguous) { service, _, paths in
+            let original = try Data(contentsOf: paths.configuration)
+            let result = try service.heal()
+            XCTAssertEqual(result.status, .blocked)
+            XCTAssertEqual(try Data(contentsOf: paths.configuration), original)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: paths.backup.path))
+            XCTAssertFalse(result.auditChain.events.contains { [.execute, .backup, .fallback].contains($0.eventType) })
+        }
+        let selected = try context(stableStates: targets, preferredState: zero)
+        let approved = try engine(mask, context: selected).dryRun(policyBundle: policy())
+        XCTAssertEqual(approved.recoveryPlan.recoveryCategory, .applyCorrection)
+        XCTAssertEqual(approved.verificationPlan.expectedSemanticState.coordinates, zero)
+        let ash = NativeAshBindingProvider()
+        let proof = try ash.assess(state: mask, context: selected.operationalContext, runtime: .normal)
+        XCTAssertEqual(proof.codewordID, "APS-CW-09")
+        XCTAssertTrue(try ash.verifyCorrection(proof, context: selected.operationalContext, observed: zero))
+        XCTAssertFalse(try ash.verifyCorrection(proof, context: ambiguous.operationalContext, observed: zero))
+        XCTAssertFalse(try ash.verifyCorrection(proof, context: selected.operationalContext, observed: targets[0]))
+        let denied = try context(stableStates: targets, preferredState: targets[0])
+        XCTAssertThrowsError(try engine(mask, context: denied).dryRun(policyBundle: policy()))
+    }
+
+    func testOperationalModesOverrideStableMembershipAndStopWrites() throws {
+        let zero = [Int](repeating: 0, count: 9)
+        let expected: [(AeostaraContract.StateAssessment.RuntimeMode, AeostaraContract.SystemStateClass,
+                        AeostaraContract.RecoveryCategory)] = [
+            (.failed, .failed, .externalEscalationRequired), (.safeHalt, .safeHalt, .terminalNoRecovery),
+            (.contained, .contained, .containmentActive)
+        ]
+        for (mode, classification, category) in expected {
+            let ctx = try context(runtimeMode: mode)
+            let plan = try engine(zero, context: ctx).dryRun(policyBundle: policy())
+            XCTAssertEqual(plan.recoveryPlan.stateClass, classification)
+            XCTAssertEqual(plan.recoveryPlan.recoveryCategory, category)
+            XCTAssertFalse(plan.wouldMutate)
+            XCTAssertTrue(plan.recoveryPlan.recoverySteps.isEmpty)
+            try withNativeService(bits: zero, customContext: ctx) { service, _, paths in
+                let original = try Data(contentsOf: paths.configuration)
+                let result = try service.heal()
+                XCTAssertEqual(result.status, mode == .safeHalt ? .safeHalt : .escalated)
+                XCTAssertEqual(try Data(contentsOf: paths.configuration), original)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: paths.backup.path))
+            }
+        }
+    }
+
+    func testOrderedFallbackAndStaleAssessmentRejection() throws {
+        typealias Op = AeostaraContract.OperationalContext
+        let ash = NativeAshBindingProvider()
+        let current = [0,0,0,0,0,0,0,0,1]
+        func decide(_ policy: String, _ candidates: [Op.Candidate]) throws -> AeostaraContract.FallbackDecision {
+            let op = try Op(contextID: "test", allowedStableStates: ["000000000"], preferredState: nil,
+                fallbackPolicyInstance: .init(policyID: policy, candidates: candidates))
+            let proof = try ash.assess(state: current, context: op, runtime: .normal)
+            XCTAssertEqual(proof.stateClass, .degraded)
+            XCTAssertEqual(proof.category, .fallbackRequired)
+            let other = try Op(contextID: "changed", allowedStableStates: ["000000000"], preferredState: nil,
+                fallbackPolicyInstance: op.fallbackPolicyInstance)
+            XCTAssertEqual(try ash.evaluateFallback(proof, context: other, reference: reference()).status, .escalateToContainment)
+            return try ash.evaluateFallback(proof, context: op, reference: reference())
+        }
+        let ordered = try decide("FALLBACK-STATE-001", [
+            .init(state: "100110001", evidence: "A", configuredRank: 0),
+            .init(state: "000000000", evidence: "B", configuredRank: 0)])
+        XCTAssertEqual(ordered.selectedCandidateID, "APS-REALM-000")
+        XCTAssertEqual(ordered.reassessment, .stable)
+        let latest = try decide("FALLBACK-STATE-002", [
+            .init(state: "000000000", evidence: "A", verificationSequence: 1),
+            .init(state: "100110001", evidence: "B", verificationSequence: 2)])
+        XCTAssertEqual(latest.selectedCandidateID, "APS-REALM-305")
+        XCTAssertEqual(latest.reassessment, .correctable)
+        let rejected = try decide("FALLBACK-STATE-001", [
+            .init(state: "000000001", evidence: "A", configuredRank: 0),
+            .init(state: "000000000", evidence: "B", configuredRank: 1)])
+        XCTAssertEqual(rejected.status, .escalateToContainment)
+        XCTAssertNil(rejected.selectedCandidateID)
+        XCTAssertEqual(try decide("FALLBACK-STATE-999", []).status, .escalateToContainment)
+    }
+
+    func testStructuralAndExplicitModelTopology() throws {
+        let zero = try state([Int](repeating: 0, count: 9))
+        let root = try NativeAshBindingProvider(generationContext: generation(depth: 0)).generateTopology(state: zero)
+        XCTAssertEqual(root.nodes.count, 1)
+        XCTAssertTrue(root.edges.isEmpty)
+        XCTAssertEqual(root.lineage.member("leaves"), .array([.string("R")]))
+        let provider = NativeAshBindingProvider(generationContext: try generation(depth: 4, profile: .model))
+        let tree = try provider.generateTopology(state: zero)
+        XCTAssertEqual(tree.nodes.count, 121)
+        XCTAssertEqual(tree.edges.count, 120)
+        let edge = try XCTUnwrap(tree.edges.first { $0.member("to") == .string("R/C/C/C/P") })
+        XCTAssertEqual(edge.member("transitionID"), .string("APS-TRANSITION-CW-09"))
+        XCTAssertEqual(edge.member("targetRealm"), .string("APS-REALM-305"))
+        XCTAssertEqual(edge.member("weight"), .array([.integer("1"), .integer("32")]))
+        XCTAssertThrowsError(try provider.generateTopology(state: state([0,0,0,0,0,0,0,0,1])))
+        XCTAssertThrowsError(try generation(depth: 7))
     }
     func testCanonicalKeysPointersAndNumbersPreserveIdentity() throws {
         let data = Data(#"{"é":1,"e\u0301":2,"":{},"a.b":[],"a/b":{"~":null},"bool":true,"int":1,"real":1.0}"#.utf8)
@@ -278,7 +436,7 @@ final class NativeSemanticTests: XCTestCase {
         }
     }
     private func withNativeService(bits: [Int] = [1,1,1,1,0,0,0,0,0],
-        fault: NativeTestIO.Fault? = nil, permits: Bool = true, registeredFallback: Bool = false, recorder: (any DiagnosticRecording)? = nil,
+        fault: NativeTestIO.Fault? = nil, permits: Bool = true, registeredFallback: Bool = false, customContext: SemanticContext? = nil, recorder: (any DiagnosticRecording)? = nil,
         body: (NativeHealingService, NativeTestIO, NativeResourcePaths) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("AeostaraLifecycleTest-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
@@ -292,8 +450,8 @@ final class NativeSemanticTests: XCTestCase {
         let policy = try NativePolicyContext.make(bundleID: "explicit-app-policy", rules: [
             .init(identifier: "permit-scoped-recovery", sourceReference: "explicit-test-application-policy") { _, _, _ in permits }
         ])
-        let fallbacks = try registeredFallback ? ["Z", "A", "B"].enumerated().map { index, id in
-            try NativeFallbackPolicy(policyID: id, orderingRank: index == 2 ? 2 : 1, candidate: [Int](repeating: 0, count: 9),
+        let fallbacks = try registeredFallback ? ["A"].enumerated().map { index, id in
+            try NativeFallbackPolicy(policyID: id, orderingRank: index, candidate: [Int](repeating: 0, count: 9),
                 applicabilityPredicates: ["same-observed-source"], validationPredicates: ["recognized-target"], sourceReferences: ["explicit-test-fallback-registry"])
         } : []
         let predicates: [SemanticPredicate] = registeredFallback ? [
@@ -302,7 +460,7 @@ final class NativeSemanticTests: XCTestCase {
             },
             .init(identifier: "recognized-target", sourceReference: "explicit-test-fallback-validation") { _, target, _, _ in target == [Int](repeating: 0, count: 9) }
         ] : []
-        let service = NativeHealingService(context: try context(fallbackPolicies: fallbacks, predicates: predicates), io: io, policy: policy,
+        let service = NativeHealingService(context: try customContext ?? context(fallbackPolicies: fallbacks, predicates: predicates), io: io, policy: policy,
             containmentPolicy: try .init(sourceReference: "explicit-test-observation-only-containment", allowedOperations: ["observe", "inspectDiagnostics", "exportDiagnostics"]),
             recorder: recorder, timestampProvider: { "2026-10-11T14:00:00Z" })
         try body(service, io, paths)
@@ -425,18 +583,18 @@ final class NativeSemanticTests: XCTestCase {
             XCTAssertEqual(result.status, .healed)
             XCTAssertEqual(result.recoveryPlan.stateClass, .degraded)
             XCTAssertEqual(result.recoveryPlan.recoveryCategory, .fallbackRequired)
-            XCTAssertEqual(service.lastReceipt?.fallback?.selectedCandidateID, "A")
+            XCTAssertEqual(service.lastReceipt?.fallback?.selectedCandidateID, "APS-REALM-000")
             XCTAssertEqual(service.lastReceipt?.verification?.status, .passed)
         }
     }
-    func testFailedNormalizationRollsBackThenExecutesSeparatelyApprovedFallback() throws {
+    func testFailedCorrectionRollsBackThenExecutesSeparatelyApprovedFallback() throws {
         try withNativeService(fault: .corruptAfterWrite, registeredFallback: true) { service, _, paths in
             let result = try service.heal()
             XCTAssertEqual(result.status, .healed)
             XCTAssertEqual(result.recoveryPlan.recoveryCategory, .fallbackRequired)
             XCTAssertEqual(service.lastReceipt?.rollback?.status, .succeeded)
-            XCTAssertEqual(service.lastReceipt?.fallback?.selectedCandidateID, "A")
-            XCTAssertEqual(service.lastReceipt?.fallback?.status, .selected)
+            XCTAssertEqual(service.lastReceipt?.fallback?.selectedCandidateID, "APS-REALM-000")
+            XCTAssertEqual(service.lastReceipt?.fallback?.status, .recoveredViaFallbackReplacement)
             XCTAssertEqual(service.lastReceipt?.verification?.status, .passed)
             XCTAssertTrue(result.diagnosticChain.diagnostics.contains { $0.evidence.member("failureCode") == .string("verificationFailed") })
             XCTAssertTrue(result.auditChain.events.contains { $0.eventType == .rollback })
@@ -576,31 +734,31 @@ final class NativeSemanticTests: XCTestCase {
     }
     private func state(_ coordinates: [Int]) throws -> AeostaraContract.AshState {
         let hash = try JSONValue.array(coordinates.map { .integer(String($0)) }).canonicalHash()
-        return try .init(stateID: "state-" + hash, coordinates: coordinates, sourceReference: "application-explicit-state", canonicalHash: hash)
+        return try .init(stateID: NativeAshBindingProvider.realmID(coordinates), coordinates: coordinates, sourceReference: "application-explicit-state", canonicalHash: hash)
     }
-    private func generation(depth: Int = 2) throws -> NativeGenerationContext {
-        try .init(projectName: "Application", transitionSequence: ["identity-transition"], topologyDepth: depth,
-            profileID: "application-node-profile", namingPolicyID: "application-node-name", emissionTargetKind: "abstract-manifest", sourceReferences: ["application-generation-fixture-v1"],
-            assignRoles: { nodes in nodes.map { node in .object([JSONMember("nodeID", node.member("nodeID")!), JSONMember("role", .string("manifest-entry"))]) } },
+    private func generation(depth: Int = 2, profile: NativeTopologyProfile = .structural) throws -> NativeGenerationContext {
+        try .init(projectName: "Application", transitionSequence: ["APS-TRANSITION-CW-00"], topologyDepth: depth,
+            profileID: "application-node-profile", namingPolicyID: "application-node-name", emissionTargetKind: "abstract-manifest", sourceReferences: ["application-generation-fixture-v1"], topologyProfile: profile,
+            assignRoles: { nodes in nodes.map { node in .object([JSONMember("nodeID", node.member("node_id")!), JSONMember("role", .string("manifest-entry"))]) } },
             buildSubject: { _, nodes, roles in try .init(relationCount: nodes.count - 1, compressedMeasure: Double(roles.count), rawMeasure: Double(roles.count * 2), scaleCount: 3, erasureCost: Double(roles.count), selfReferenceCapable: true, selfModelAvailable: true, sourceReference: "application-node-subject-fixture-v1") },
             describeArtifacts: { project, roles in roles.enumerated().map { index, role in .object([JSONMember("artifactID", .string(project + "-" + String(index))), JSONMember("kind", .string("abstract-manifest-entry")), JSONMember("role", role)]) } })
     }
     func testAllTenAshInterfaceOperationsUseActualEvidenceAndPurePlans() throws {
-        let definition = try AeostaraContract.TransitionDefinition(transitionID: "identity-transition", codewordReference: "ASH-CANONICAL-C/000000000", preconditions: ["application-transition-applicable"], diagnosticRules: reference().ruleReferences)
+        let definition = try AeostaraContract.TransitionDefinition(transitionID: "APS-TRANSITION-CW-00", codewordReference: "APS-CW-00", preconditions: ["application-transition-applicable"], diagnosticRules: reference().ruleReferences)
         let ctx = try context(predicates: [.init(identifier: "application-transition-applicable", sourceReference: "explicit-identity-transition") { _, _, _, _ in true }], transitions: [.init(definition: definition, codeword: [Int](repeating: 0, count: 9))])
         let zero = try state([Int](repeating: 0, count: 9)), current = try engine(zero.coordinates, context: ctx)
         let subject = try NativeAxiomSubject(relationCount: 2, compressedMeasure: 2, rawMeasure: 4, scaleCount: 2, erasureCost: 1, selfReferenceCapable: true, selfModelAvailable: true, sourceReference: "actual-subject-fixture")
         let provider = NativeAshBindingProvider(context: ctx, observed: current.observed, desired: current.desired, axiomSubject: subject, generationContext: try generation())
-        XCTAssertEqual(try provider.evaluateAdmissibility(state: zero).status, .valid)
+        XCTAssertEqual(try provider.evaluateAdmissibility(state: zero).status, .wellFormedRealm)
         let diagnosis = try provider.diagnoseState(state: zero)
         XCTAssertEqual(try provider.classifyState(diagnostic: diagnosis), .stable)
         let transformed = try provider.applyCodewordTransformation(transformation: .init(transformationID: "canonical-identity", inputState: zero, codeword: zero.coordinates, outputState: zero, diagnosticReference: reference()))
         XCTAssertEqual(transformed.outputState.coordinates, zero.coordinates)
-        XCTAssertEqual(try provider.resolveRealmIdentity(state: zero).encoding, "000000000")
+        XCTAssertEqual(try provider.resolveRealmIdentity(state: zero).encoding, "F2^9-binary-vector")
         XCTAssertEqual(try provider.resolveTransition(state: zero, definition: definition).outputState.coordinates, zero.coordinates)
         let topology = try provider.generateTopology(state: zero)
         XCTAssertEqual(topology.nodes.count, 13); XCTAssertEqual(topology.edges.count, 12)
-        XCTAssertEqual(topology.lineage.member("leaves"), .array(["F/F/F","F/F/+","F/F/-","F/+/F","F/+/+","F/+/-","F/-/F","F/-/+","F/-/-"].map(JSONValue.string)))
+        XCTAssertEqual(topology.lineage.member("leaves"), .array(["R/C/C","R/C/P","R/C/N","R/P/C","R/P/P","R/P/N","R/N/C","R/N/P","R/N/N"].map(JSONValue.string)))
         let axioms = try provider.evaluateAxioms(state: zero)
         XCTAssertEqual(axioms.count, 5); XCTAssertTrue(axioms.allSatisfy { $0.evaluationResult == .pass })
         XCTAssertTrue(axioms.allSatisfy { $0.evidence.member("overallPass") == .bool(true) })
@@ -618,20 +776,19 @@ final class NativeSemanticTests: XCTestCase {
     func testAshRejectsForgedProofInvalidStateAndNoncanonicalCodeword() throws {
         let ctx = try context(), runtime = try engine([Int](repeating: 0, count: 9), context: ctx), provider = NativeAshBindingProvider(context: ctx, observed: runtime.observed, desired: runtime.desired)
         let compatible = try state([1,1,1,1,0,0,0,0,0]), zero = try state([Int](repeating: 0, count: 9))
-        XCTAssertEqual(try provider.evaluateAdmissibility(state: compatible).status, .transformationCompatible)
-        XCTAssertEqual(try provider.classifyState(diagnostic: provider.diagnoseState(state: compatible)), .unstable)
-        XCTAssertThrowsError(try provider.resolveRealmIdentity(state: compatible))
+        XCTAssertEqual(try provider.evaluateAdmissibility(state: compatible).status, .wellFormedRealm)
+        XCTAssertEqual(try provider.classifyState(diagnostic: provider.diagnoseState(state: compatible)), .correctable)
+        XCTAssertEqual(try provider.resolveRealmIdentity(state: compatible).realmID, "APS-REALM-480")
         let valid = try provider.diagnoseState(state: zero)
-        let forged = try AeostaraContract.StateValidityDiagnostic(stateValidityDiagnosticID: valid.stateValidityDiagnosticID, diagnosticEnvelope: valid.diagnosticEnvelope, admissibilityStatus: .valid, normalizationStatus: .normalizable, recoverabilityRelevance: .applyCorrection)
+        let forged = try AeostaraContract.StateValidityDiagnostic(stateValidityDiagnosticID: valid.stateValidityDiagnosticID, diagnosticEnvelope: valid.diagnosticEnvelope, admissibilityStatus: .wellFormedRealm, rawCandidateReference: "forged", inputStatus: .wellFormed, stateReference: valid.stateReference, orbitReference: valid.orbitReference)
         XCTAssertThrowsError(try provider.classifyState(diagnostic: forged))
         XCTAssertThrowsError(try provider.applyCodewordTransformation(transformation: .init(transformationID: "bad-canonical-example", inputState: zero, codeword: [0,0,0,0,0,0,0,0,1], outputState: state([0,0,0,0,0,0,0,0,1]), diagnosticReference: reference())))
         XCTAssertThrowsError(try provider.evaluateAxioms(state: zero)) { XCTAssertEqual(($0 as? LifecycleFailure)?.code, .missingEvidence) }
-        let forgedHash = try AeostaraContract.AshState(stateID: zero.stateID, coordinates: zero.coordinates, sourceReference: zero.sourceReference, canonicalHash: "forged")
-        XCTAssertThrowsError(try provider.evaluateAdmissibility(state: forgedHash))
+        XCTAssertThrowsError(try AeostaraContract.AshState(stateID: zero.stateID, coordinates: zero.coordinates, sourceReference: zero.sourceReference, canonicalHash: "forged"))
     }
-    func testKnownRegisteredCorrectionIsDistinguishedFromLaterNormalization() throws {
+    func testRegisteredCorrectionChecksApplicablePredicates() throws {
         let word = [1,1,1,1,0,0,0,0,0]
-        let definition = try AeostaraContract.TransitionDefinition(transitionID: "proved-correction", codewordReference: "ASH-CANONICAL-C/111100000", preconditions: ["actual-target-allowed"], diagnosticRules: reference().ruleReferences)
+        let definition = try AeostaraContract.TransitionDefinition(transitionID: "APS-TRANSITION-CW-14", codewordReference: "APS-CW-14", preconditions: ["actual-target-allowed"], diagnosticRules: reference().ruleReferences)
         let ctx = try context(predicates: [.init(identifier: "actual-target-allowed", sourceReference: "application-correction-proof-v1") { _, target, _, _ in target == [Int](repeating: 0, count: 9) }], transitions: [.init(definition: definition, codeword: word)])
         let result = try engine(word, context: ctx).dryRun(policyBundle: policy())
         XCTAssertEqual(result.recoveryPlan.stateClass, .correctable)
@@ -644,7 +801,7 @@ final class NativeSemanticTests: XCTestCase {
         let projector = NativeSemanticProjector(context: runtime.context, observed: runtime.observed, desired: runtime.desired)
         let observed = try runtime.observedState(), intent = try runtime.desiredIntent()
         let actual = try projector.project(observedState: observed, desiredIntent: intent, projectionSpec: runtime.context.projectionSpec)
-        XCTAssertEqual(actual.projectedState.coordinates, [Int](repeating: 0, count: 9))
+        XCTAssertEqual(actual.projectedState?.coordinates, [Int](repeating: 0, count: 9))
         let wrong = try AeostaraContract.ObservedSystemState(observedSystemStateID: observed.observedSystemStateID, documentReference: observed.documentReference, surfaceDifferences: observed.surfaceDifferences, diagnosticReference: reference())
         XCTAssertThrowsError(try projector.project(observedState: wrong, desiredIntent: intent, projectionSpec: runtime.context.projectionSpec))
         XCTAssertThrowsError(try runtime.dryRun(observedState: wrong, desiredIntent: intent, projectionSpec: runtime.context.projectionSpec, policyBundle: policy()))
@@ -661,7 +818,7 @@ final class NativeSemanticTests: XCTestCase {
         }
         let bits = [JSONValue.real("1.0")] + [JSONValue](repeating: .real("0.0"), count: 8)
         let hash = try JSONValue.array([.integer("1")] + [JSONValue](repeating: .integer("0"), count: 8)).canonicalHash()
-        let raw = JSONValue.object([JSONMember("stateID", .string("integral-decimal-state")), JSONMember("coordinates", .array(bits)), JSONMember("sourceReference", .string("fixture")), JSONMember("canonicalHash", .string(hash))])
+        let raw = JSONValue.object([JSONMember("stateID", .string("APS-REALM-256")), JSONMember("coordinates", .array(bits)), JSONMember("sourceReference", .string("fixture")), JSONMember("canonicalHash", .string(hash))])
         XCTAssertEqual(try AeostaraContract.AshState(contractJSON: raw).coordinates, [1,0,0,0,0,0,0,0,0])
         XCTAssertThrowsError(try ContractInteger(contractJSON: .real("1.5")))
         XCTAssertThrowsError(try ContractInteger(contractJSON: .bool(true)))
@@ -702,7 +859,8 @@ final class NativeSemanticTests: XCTestCase {
         guard case .real(let lexical) = try JSONValue.parse(Data(token.utf8)) else { return XCTFail("Expected real token") }
         XCTAssertEqual(lexical, token)
         XCTAssertThrowsError(try ContractInteger(contractJSON: JSONValue.parse(Data(token.utf8))))
-        let statePrefix = "{\"stateID\":\"bounded\",\"sourceReference\":\"fixture\",\"canonicalHash\":\"fixture-hash\",\"coordinates\":["
+        let hash = try state([1,0,0,0,0,0,0,0,0]).canonicalHash
+        let statePrefix = "{\"stateID\":\"APS-REALM-256\",\"sourceReference\":\"fixture\",\"canonicalHash\":\"\(hash)\",\"coordinates\":["
         for badBit in [token, "0.99999999999999999", "1e-400"] {
             let input = Data((statePrefix + badBit + ",0,0,0,0,0,0,0,0]}").utf8)
             XCTAssertThrowsError(try ContractCoding.canonicalDecode(AeostaraContract.AshState.self, from: input), badBit)
@@ -725,7 +883,7 @@ final class NativeSemanticTests: XCTestCase {
     func testArtifactEmissionUsesCompletePlanWithoutReenteringRegisteredPlannerCallbacks() throws {
         var calls = [0,0,0]
         let gen = try NativeGenerationContext(projectName: "Application", transitionSequence: [], topologyDepth: 1, profileID: "explicit-profile", namingPolicyID: "explicit-naming", emissionTargetKind: "abstract-manifest", sourceReferences: ["explicit-application-generation"],
-            assignRoles: { nodes in calls[0] += 1; return nodes.map { .object([JSONMember("nodeID", $0.member("nodeID")!), JSONMember("role", .string("manifest"))]) } },
+            assignRoles: { nodes in calls[0] += 1; return nodes.map { .object([JSONMember("nodeID", $0.member("node_id")!), JSONMember("role", .string("manifest"))]) } },
             buildSubject: { _, nodes, roles in calls[1] += 1; return try .init(relationCount: nodes.count - 1, compressedMeasure: Double(roles.count), rawMeasure: Double(roles.count * 2), scaleCount: 2, erasureCost: Double(roles.count), selfReferenceCapable: true, selfModelAvailable: true, sourceReference: "explicit-measurement-algorithm") },
             describeArtifacts: { name, roles in calls[2] += 1; return [.object([JSONMember("name", .string(name)), JSONMember("roles", .array(roles)), JSONMember("kind", .string("abstract-manifest"))])] })
         let runtime = try engine([Int](repeating: 0, count: 9)), provider = NativeAshBindingProvider(context: runtime.context, observed: runtime.observed, desired: runtime.desired, generationContext: gen)

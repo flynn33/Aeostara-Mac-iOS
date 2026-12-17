@@ -1,13 +1,21 @@
-# Migration to 0.1.0-rc.1
+# Migration to macOS SDK 0.1.0-rc.2
 
-This release introduces separate compiled Apple SDK packages. Keep native macOS and iOS module names and implementations separate. Select the platform's extracted binary package and its named product. The macOS CLI and iOS demonstration app remain source development consumers; neither ships in an SDK runtime ZIP.
+This source candidate updates both public modules to the paired Aeostara and APS 2.0.0-dev.1 development revision 2026-12-15.2. Keep the previous SDK, application and data together for rollback. Rebuild both modules and recompile every consumer.
 
-Provide explicit source-bearing semantic mappings, known-valid facts, intent constraints, real referenced diagnostic chains, registered policies and native resource ownership. Historical context-free healing constructors remain available where compatible, but invocation without the required context now fails before I/O. Arbitrary JSON structural drift is not a substitute for ASH projection or correction proof. Update caller composition rather than suppressing this failure.
+## Upgrade stored records
 
-Request policy files deliberately. Missing, malformed or violated provided policy fails closed, including no-action paths. Mandatory audit is independent of optional diagnostics. Choose fresh backup destinations: existing backups are never overwritten. A failed or unverified restore no longer reports successful rollback. Terminal containment/halt requires application-owned lifecycle handling.
+1. Back up the original observations, policies, assessments and stores before upgrading. Keep historical audit entries unchanged.
+2. Preserve the original nine observations in b0 through b8 order. The doubly even [9,4,4] code still has 16 words. Eight transition masks changed. Coordinate eight now stays fixed and coordinate nine can change. Realm 306 is valid, but its bit pattern cannot be used as a transition mask.
+3. Recover a historical action from its verified original rank or message and version. For example, message 0001 selects `APS-CW-09` and `APS-TRANSITION-CW-09`. It transforms realm 000 into realm 305. If the old evidence contains only a fixture integer, require the original source before reissuing the action. Never swap two bits in arbitrary observations.
+4. Recreate realm IDs, coordinate hashes, codeword and orbit indexes, projection results and cached plans. Discard outstanding execution authorizations. Reassess the raw observations with the application context and request fresh authorization before a write.
+5. Compare results with the paired fixtures and verify a backup restore. If a comparison fails, restore the previous application, SDK and stores together.
 
-Canonical JSON and pointer semantics replace lossy dotted-key and Boolean/number comparisons in healing paths. Review any caller that relied on conflating null/missing, flattening arrays or silently accepting unavailable evidence. Use the frozen `AeostaraContract` DTOs for the baseline interface rather than historical CLI-shaped result JSON.
+## Update callers
 
-Public release diagnostics are bounded, lean and optional. Rich diagnostic components are development-only. Do not link the internal development target into production, invent SDK provenance in consumer metadata, or place sensitive payloads in telemetry. Export into a private caller-owned directory and handle structured partial failures.
+Use `AeostaraContract.OperationalContext` for explicit assessment with `NativeAshBindingProvider.assess`. A well-formed realm can be operationally degraded. Check `assessmentBlocked` before consuming any class or category. For healing, declare known stable states, mappings, intent constraints, evidence, transitions, predicates and policy through the native context and service. An unresolved choice between reachable targets requires an explicit preferred state or application decision. Recreate the context and replan. Do not reuse an old `NORMALIZE_STATE` action.
 
-First-party Apple source and SDK binaries are licensed under the Apache License, Version 2.0 in `LICENSE`. Copyright remains with James Daley, DBA: Raven Forge Software. Commercial use is allowed. Retain the LICENSE and NOTICE, credit James Daley for this project, and mark changes so provenance stays intact. external authorities and third-party materials retain their own controlling terms. See `LICENSE` and any applicable notice. Historical reports remain records of their original work and are not current SDK acceptance.
+`MappingResult.projectedState` is optional and present only on `MAPPED` results. Registered transitions use the canonical rank-based ID and reference. Generation callbacks read `node_id` from the APS node and return their role binding as `nodeID`. The default topology profile uses C/P/N paths. Select `.model` explicitly for weighted edges and an even-parity root.
+
+The fallback registry selects configured rank in ascending order or verification sequence in descending order. Supply unique candidate states, a nonnegative ordering value and explicit source evidence. Equal values compare by realm ID. The containment registry takes no candidates. The pure assessment API can report a replacement requiring follow-up. The native writer also requires a stable, intent-compatible post-state, policy approval, an exclusive verified backup and durable audit. Terminal halt requires a new external decision.
+
+First-party code is licensed under Apache License 2.0. Retain LICENSE, NOTICE and credit to James Daley, DBA Raven Forge Software. Preserve the original terms of external material.

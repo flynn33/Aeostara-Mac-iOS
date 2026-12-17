@@ -1,0 +1,33 @@
+{
+  "input_status": "WELL_FORMED",
+  "status": "WELL_FORMED_REALM",
+  "state": {
+    "bits": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    "state_signature": "100110001",
+    "realm_index": 305,
+    "realm_id": "APS-REALM-305",
+    "orbit_id": "APS-ORBIT-00"
+  },
+  "assessment_blocked": false,
+  "state_class": "CORRECTABLE",
+  "category": "APPLY_CORRECTION",
+  "operational_context_id": "aeostara-fixture",
+  "context_digest": "1d36c10701764f865c15ddcbea7cd243dec2eae5f994cd32a15f657b1df9c555",
+  "runtime_mode": "NORMAL",
+  "candidate_targets": [
+    "000000000"
+  ],
+  "selected_target": "000000000",
+  "codeword_id": "APS-CW-09",
+  "delta": "100110001"
+}

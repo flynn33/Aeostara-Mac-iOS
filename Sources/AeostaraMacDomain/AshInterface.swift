@@ -87,12 +87,18 @@ public struct NativeAxiomSubject {
     ] }
 }
 
+public enum NativeTopologyProfile: String {
+    case structural = "aps-structural-2.0"
+    case model = "ash-model-1.1.0"
+}
+
 /// Explicit immutable generation request and registered pure application profile/naming/emission rules.
 /// Callbacks describe abstract records only; they must perform no I/O.
 public struct NativeGenerationContext {
     public let projectName: String
     public let transitionSequence: [String]
     public let topologyDepth: Int
+    public let topologyProfile: NativeTopologyProfile
     public let profileID: String
     public let namingPolicyID: String
     public let emissionTargetKind: String
@@ -102,12 +108,13 @@ public struct NativeGenerationContext {
     let artifactDescription: (String, [JSONValue]) throws -> [JSONValue]
     public init(projectName: String, transitionSequence: [String], topologyDepth: Int, profileID: String,
                 namingPolicyID: String, emissionTargetKind: String, sourceReferences: [String],
+                topologyProfile: NativeTopologyProfile = .structural,
                 assignRoles: @escaping ([JSONValue]) throws -> [JSONValue],
                 buildSubject: @escaping (AeostaraContract.AshState, [JSONValue], [JSONValue]) throws -> NativeAxiomSubject,
                 describeArtifacts: @escaping (String, [JSONValue]) throws -> [JSONValue]) throws {
-        guard !projectName.isEmpty, topologyDepth >= 0, topologyDepth <= 8, !profileID.isEmpty, !namingPolicyID.isEmpty,
+        guard !projectName.isEmpty, topologyDepth >= 0, topologyDepth <= 6, !profileID.isEmpty, !namingPolicyID.isEmpty,
               !emissionTargetKind.isEmpty, !sourceReferences.isEmpty, sourceReferences.allSatisfy({ !$0.isEmpty }) else { throw ProjectionProblem.invalidContext }
-        self.projectName = projectName; self.transitionSequence = transitionSequence; self.topologyDepth = topologyDepth
+        self.projectName = projectName; self.transitionSequence = transitionSequence; self.topologyDepth = topologyDepth; self.topologyProfile = topologyProfile
         self.profileID = profileID; self.namingPolicyID = namingPolicyID; self.emissionTargetKind = emissionTargetKind
         self.sourceReferences = sourceReferences; roleAssignment = assignRoles; subjectBuilder = buildSubject; artifactDescription = describeArtifacts
     }
@@ -129,13 +136,13 @@ extension NativeAshBindingProvider {
     }
     func validateState(_ state: AeostaraContract.AshState) throws {
         try Self.validate(state.coordinates)
-        guard !state.stateID.isEmpty, !state.sourceReference.isEmpty,
+        guard state.stateID == (try Self.realmID(state.coordinates)), !state.sourceReference.isEmpty,
               state.canonicalHash == (try JSONValue.array(state.coordinates.map { .integer(String($0)) }).canonicalHash()) else { throw ProjectionProblem.invalidContext }
     }
     func dto(_ coordinates: [Int]) throws -> AeostaraContract.AshState {
         try Self.validate(coordinates)
         let hash = try JSONValue.array(coordinates.map { .integer(String($0)) }).canonicalHash()
-        return try .init(stateID: "state-" + hash, coordinates: coordinates, sourceReference: Self.sourceReference, canonicalHash: hash)
+        return try .init(stateID: Self.realmID(coordinates), coordinates: coordinates, sourceReference: Self.sourceReference, canonicalHash: hash)
     }
     func operation<T>(_ name: String, input: JSONValue, body: (inout SemanticTrace) throws -> T) throws -> T {
         var trace = SemanticTrace(identity: try JSONValue.array([.string(name), .string(boundContext?.identity ?? "unbound"), input]).canonicalHash())
@@ -145,27 +152,24 @@ extension NativeAshBindingProvider {
     }
     func requireValid(_ state: AeostaraContract.AshState, context: SemanticContext) throws {
         try validateState(state)
-        guard try admissibility(of: state.coordinates, knownValid: context.knownValidStates) == .valid else { throw ProjectionProblem.invalidContext }
+        guard context.runtimeMode == .normal, context.knownValidStates.states.contains(state.coordinates) else { throw ProjectionProblem.invalidContext }
     }
     public func evaluateAdmissibility(state: AeostaraContract.AshState) throws -> AeostaraContract.AdmissibilityResult {
         try operation("evaluateAdmissibility", input: state.contractJSON) { trace in
-            let (context, _, _) = try requireBound(); try validateState(state)
-            let status = try admissibility(of: state.coordinates, knownValid: context.knownValidStates)
-            let orbitHash = try JSONValue.array(orbit(of: state.coordinates).map { .array($0.map { .integer(String($0)) }) }).canonicalHash()
-            let reference = try trace.append(kind: .stateValidity, ruleID: "ASH-ADMISSIBILITY-CLASSIFICATION-001", message: "Full canonical orbit membership evaluated", evidence: .object([JSONMember("status", status.contractJSON), JSONMember("state", state.contractJSON)]))
-            return try .init(resultID: "admissibility-" + state.canonicalHash, stateReference: state.stateID, status: status, orbitReference: "orbit-" + orbitHash, diagnosticReference: reference)
+            try validateState(state)
+            let reference = try trace.append(kind: .stateValidity, ruleID: "ASH-ADMISSIBILITY-CLASSIFICATION-001", message: "Structural realm and orbit established", evidence: .object([JSONMember("state", state.contractJSON)]))
+            return try .init(resultID: "admissibility-" + state.canonicalHash, stateReference: Self.signature(state.coordinates),
+                status: .wellFormedRealm, orbitReference: Self.orbitID(state.coordinates), diagnosticReference: reference, inputStatus: .wellFormed)
         }
     }
     public func diagnoseState(state: AeostaraContract.AshState) throws -> AeostaraContract.StateValidityDiagnostic {
         try operation("diagnoseState", input: state.contractJSON) { trace in
-            let (context, observed, desired) = try requireBound(); try validateState(state)
-            let proof = try diagnose(state: state.coordinates, context: context, observed: observed, desired: desired)
-            _ = try trace.append(kind: .stateValidity, ruleID: "ASH-STATE-VALIDITY-001", message: "Actual orbit, normalization and registered correction proof evaluated", evidence: .object([
-                JSONMember("candidateState", state.contractJSON), JSONMember("contextReference", .string(context.identity)),
-                JSONMember("knownCorrection", proof.knownCorrection.map { .string($0.definition.transitionID) } ?? .null),
-                JSONMember("fallbackCandidate", proof.fallback.map { .string($0.policyID) } ?? .null)]))
+            try validateState(state)
+            _ = try trace.append(kind: .stateValidity, ruleID: "ASH-STATE-VALIDITY-001", message: "Validated structural evidence",
+                evidence: .object([JSONMember("candidateState", state.contractJSON), JSONMember("contextReference", boundContext.map { .string($0.identity) } ?? .null)]))
             return try .init(stateValidityDiagnosticID: "validity-" + state.canonicalHash, diagnosticEnvelope: trace.envelopes.last!,
-                admissibilityStatus: .init(rawValue: proof.admissibility.rawValue)!, normalizationStatus: proof.normalization, recoverabilityRelevance: proof.recoveryCategory)
+                admissibilityStatus: .wellFormedRealm, rawCandidateReference: state.canonicalHash, inputStatus: .wellFormed,
+                stateReference: Self.signature(state.coordinates), orbitReference: Self.orbitID(state.coordinates))
         }
     }
     public func classifyState(diagnostic: AeostaraContract.StateValidityDiagnostic) throws -> AeostaraContract.SystemStateClass {
@@ -181,58 +185,92 @@ extension NativeAshBindingProvider {
     }
     public func applyCodewordTransformation(transformation: AeostaraContract.CodewordTransformation) throws -> AeostaraContract.TransitionResult {
         try operation("applyCodewordTransformation", input: transformation.contractJSON) { trace in
-            let (context, _, _) = try requireBound(); try requireValid(transformation.inputState, context: context)
+            let (context, _, _) = try requireBound(); try validateState(transformation.inputState)
+            guard context.runtimeMode == .normal else { throw ProjectionProblem.invalidContext }
             try NativeDiagnosticContext.resolve(transformation.diagnosticReference, in: context.inputDiagnosticChains + diagnosticChains)
             try validateState(transformation.outputState)
             let bits = try transform(transformation.inputState.coordinates, codeword: transformation.codeword)
-            guard bits == transformation.outputState.coordinates else { throw ProjectionProblem.invalidContext }
+            guard let rank = Self.codewords.firstIndex(of: transformation.codeword), bits == transformation.outputState.coordinates else { throw ProjectionProblem.invalidContext }
             let reference = try trace.append(kind: .stateValidity, ruleID: "ASH-CODEWORD-STRUCTURE-001", message: "All nine coordinates transformed by a fixed canonical codeword")
-            return try .init(resultID: "transition-" + trace.root, transitionID: transformation.transformationID, inputState: transformation.inputState, outputState: transformation.outputState, diagnosticReference: reference)
+            return try .init(resultID: "transition-" + trace.root, transitionID: Self.transitionID(rank), inputState: transformation.inputState, outputState: transformation.outputState, diagnosticReference: reference)
         }
     }
     public func resolveRealmIdentity(state: AeostaraContract.AshState) throws -> AeostaraContract.RealmIdentity {
         try operation("resolveRealmIdentity", input: state.contractJSON) { trace in
-            let (context, _, _) = try requireBound(); try requireValid(state, context: context)
+            try validateState(state)
             let encoding = state.coordinates.map(String.init).joined()
             let reference = try trace.append(kind: .stateValidity, ruleID: "ASH-STATE-STRUCTURE-001", message: "Realm identity encodes every coordinate", evidence: .object([JSONMember("signature", .string(encoding))]))
-            return try .init(realmID: "realm-" + encoding, stateReference: state.stateID, encoding: encoding, diagnosticReference: reference)
+            return try .init(realmID: state.stateID, stateReference: encoding, encoding: "F2^9-binary-vector", diagnosticReference: reference)
         }
     }
     public func resolveTransition(state: AeostaraContract.AshState, definition: AeostaraContract.TransitionDefinition) throws -> AeostaraContract.TransitionResult {
         try operation("resolveTransition", input: .array([state.contractJSON, definition.contractJSON])) { trace in
-            let (context, observed, desired) = try requireBound(); try requireValid(state, context: context)
-            guard let entry = context.transitions.first(where: { $0.definition == definition }) else { throw ProjectionProblem.invalidContext }
+            let (context, observed, desired) = try requireBound(); try validateState(state)
+            guard context.runtimeMode == .normal, let entry = context.transitions.first(where: { $0.definition == definition }) else { throw ProjectionProblem.invalidContext }
             let target = try transform(state.coordinates, codeword: entry.codeword)
             guard try context.predicatesPass(definition.preconditions, input: state.coordinates, target: target, observed: observed, desired: desired) else { throw ProjectionProblem.invalidContext }
             let reference = try trace.append(kind: .stateValidity, ruleID: "ASH-CODEWORD-STRUCTURE-001", message: "Registered transition applicability and full XOR proved")
             return try .init(resultID: "transition-" + trace.root, transitionID: definition.transitionID, inputState: state, outputState: dto(target), diagnosticReference: reference)
         }
     }
-    func topology(state: AeostaraContract.AshState, depth: Int, reference: AeostaraContract.DiagnosticReference) throws -> AeostaraContract.TopologyPlan {
-        // The pinned DTO requires at least one edge; a depth-zero tree cannot truthfully serialize it.
-        guard depth > 0 else { throw ProjectionProblem.missingEvidence }
-        var nodes: [JSONValue] = [.object([JSONMember("nodeID", .string("F")), JSONMember("parentID", .null), JSONMember("depth", .integer("0")), JSONMember("ordinal", .integer("0")), JSONMember("branchKind", .string("root")), JSONMember("pathToken", .string("F"))])]
-        var edges: [JSONValue] = [], current = ["F"]
-        for level in 1...depth {
-            var next: [String] = []
-            for parent in current {
-                for (kind, token) in [("continuation", "F"), ("positive", "+"), ("negative", "-")] {
-                    let id = parent + "/" + token
-                    nodes.append(.object([JSONMember("nodeID", .string(id)), JSONMember("parentID", .string(parent)), JSONMember("depth", .integer(String(level))), JSONMember("ordinal", .integer(String(next.count))), JSONMember("branchKind", .string(kind)), JSONMember("pathToken", .string(token))]))
-                    edges.append(.object([JSONMember("parentID", .string(parent)), JSONMember("childID", .string(id)), JSONMember("branchKind", .string(kind))])); next.append(id)
+    func topology(state: AeostaraContract.AshState, depth: Int, profile: NativeTopologyProfile,
+                  reference: AeostaraContract.DiagnosticReference) throws -> AeostaraContract.TopologyPlan {
+        guard (0...6).contains(depth), profile == .structural || state.coordinates.reduce(0, +).isMultiple(of: 2)
+        else { throw ProjectionProblem.invalidContext }
+        typealias Branch = (path: String, bits: [Int], message: Int, denominator: Int)
+        var level: [Branch] = [("R", state.coordinates, 0, 1)]
+        var nodes = [JSONValue](), edges = [JSONValue]()
+        for d in 0...depth {
+            var next = [Branch]()
+            for (ordinal, parent) in level.enumerated() {
+                let path = parent.path
+                let nodeID = "APS-NODE-" + path.replacingOccurrences(of: "/", with: ".")
+                nodes.append(.object([
+                    JSONMember("node_id", .string(nodeID)), JSONMember("path", .string(path)),
+                    JSONMember("depth", .integer(String(d))), JSONMember("generation_ordinal", .integer(String(ordinal))),
+                    JSONMember("global_ordinal", .integer(String(nodes.count))),
+                    JSONMember("parent_path", d == 0 ? .null : .string(String(path.dropLast(2)))),
+                    JSONMember("is_leaf", .bool(d == depth))
+                ]))
+                if d == depth { continue }
+                for token in ["C", "P", "N"] {
+                    let child = path + "/" + token
+                    var edge = [JSONMember("from", .string(path)), JSONMember("to", .string(child))]
+                    var record = parent
+                    record.path = child
+                    if profile == .model {
+                        let bit = (d + (token == "N" ? 1 : 0)) % 4
+                        let rank = token == "C" ? 0 : [14, 13, 11, 9][bit]
+                        record.bits = try transform(parent.bits, codeword: Self.codewords[rank])
+                        record.message ^= token == "C" ? 0 : 8 >> bit
+                        record.denominator *= token == "C" ? 2 : 4
+                        let binary = String(record.message, radix: 2)
+                        edge += [
+                            JSONMember("transitionID", .string(Self.transitionID(rank))),
+                            JSONMember("targetRealm", .string(try Self.realmID(record.bits))),
+                            JSONMember("message", .string(String(repeating: "0", count: 4 - binary.count) + binary)),
+                            JSONMember("weight", .array([.integer("1"), .integer(String(record.denominator))]))
+                        ]
+                    }
+                    edges.append(.object(edge))
+                    next.append(record)
                 }
             }
-            current = next
+            if d < depth { level = next }
         }
-        return try .init(topologyID: "topology-" + state.canonicalHash + "-" + String(depth), rootState: state, nodes: nodes, edges: edges,
-            lineage: .object([JSONMember("seedToken", .string("F")), JSONMember("depth", .integer(String(depth))), JSONMember("leaves", .array(current.map(JSONValue.string)))]), diagnosticReferences: [reference])
+        return try .init(topologyID: [profile.rawValue, state.stateID, String(depth)].joined(separator: "/"),
+            rootState: state, nodes: nodes, edges: edges, lineage: .object([
+                JSONMember("depth", .integer(String(depth))), JSONMember("profile", .string(profile.rawValue)),
+                JSONMember("leafCount", .integer(String(level.count))), JSONMember("totalNodes", .integer(String(nodes.count))),
+                JSONMember("leaves", .array(level.map { .string($0.path) }))
+            ]), diagnosticReferences: [reference])
     }
     public func generateTopology(state: AeostaraContract.AshState) throws -> AeostaraContract.TopologyPlan {
         try operation("generateTopology", input: state.contractJSON) { trace in
-            let (context, _, _) = try requireBound(); try requireValid(state, context: context)
+            try validateState(state)
             guard let generation = generationContext else { throw ProjectionProblem.missingEvidence }
             let reference = try trace.append(kind: .stateValidity, ruleID: "ASH-STATE-STRUCTURE-001", message: "Deterministic ternary abstract topology generated", evidence: .object([JSONMember("depth", .integer(String(generation.topologyDepth)))]))
-            return try topology(state: state, depth: generation.topologyDepth, reference: reference)
+            return try topology(state: state, depth: generation.topologyDepth, profile: generation.topologyProfile, reference: reference)
         }
     }
     func axioms(_ subject: NativeAxiomSubject, trace: inout SemanticTrace) throws -> [AeostaraContract.AxiomDiagnostic] {
@@ -256,7 +294,7 @@ extension NativeAshBindingProvider {
             let (context, observed, desired) = try requireBound(); try validateState(state)
             guard let generation = generationContext else { throw ProjectionProblem.missingEvidence }
             let proof = try diagnose(state: state.coordinates, context: context, observed: observed, desired: desired)
-            guard let bits = try recoveryTarget(proof, context: context, observed: observed, desired: desired), proof.admissibility != .transformationIncompatible else { throw ProjectionProblem.invalidContext }
+            guard let bits = try recoveryTarget(proof, context: context, observed: observed, desired: desired), proof.stateClass == .stable || proof.stateClass == .correctable else { throw ProjectionProblem.invalidContext }
             let normalized = try dto(bits); try requireValid(normalized, context: context)
             let sourceRealm = try resolveRealmIdentity(state: normalized)
             var transformed = normalized
@@ -266,12 +304,13 @@ extension NativeAshBindingProvider {
                 let result = try resolveTransition(state: transformed, definition: entry.definition)
                 transformed = result.outputState; transitionReferences.append(result.diagnosticReference)
             }
+            try requireValid(transformed, context: context)
             let destinationRealm = try resolveRealmIdentity(state: transformed)
             let reference = try trace.append(kind: .stateValidity, ruleID: "ASH-STATE-STRUCTURE-001", message: "Registered abstract generation request evaluated")
-            let topology = try topology(state: transformed, depth: generation.topologyDepth, reference: reference)
+            let topology = try topology(state: transformed, depth: generation.topologyDepth, profile: generation.topologyProfile, reference: reference)
             let roles = try generation.roleAssignment(topology.nodes)
             guard !roles.isEmpty, roles.allSatisfy({ if case .object = $0 { return true }; return false }) else { throw ProjectionProblem.missingEvidence }
-            let nodeIDs = Set(topology.nodes.compactMap { if case .string(let id) = $0.member("nodeID") { return id }; return nil })
+            let nodeIDs = Set(topology.nodes.compactMap { if case .string(let id) = $0.member("node_id") { return id }; return nil })
             for role in roles { guard case .string(let id) = role.member("nodeID"), nodeIDs.contains(id), case .string(let name) = role.member("role"), !name.isEmpty else { throw ProjectionProblem.invalidContext } }
             let subject = try generation.subjectBuilder(transformed, topology.nodes, roles)
             let diagnostics = try axioms(subject, trace: &trace)
@@ -302,15 +341,17 @@ extension NativeAshBindingProvider {
             let tree = try AeostaraContract.TopologyPlan(contractJSON: rawTopology); try validateState(tree.rootState)
             let known = try rawKnown.map { raw -> [Int] in guard case .array(let values) = raw else { throw ProjectionProblem.invalidContext }; return try values.map(ContractFields.integer) }
             guard known.contains(normalized.coordinates), known.contains(tree.rootState.coordinates),
-                  (try orbit(of: seed.coordinates)).contains(normalized.coordinates), source.stateReference == normalized.stateID,
-                  source.encoding == normalized.coordinates.map(String.init).joined(), source.realmID == "realm-" + source.encoding,
-                  destination.stateReference == tree.rootState.stateID, destination.encoding == tree.rootState.coordinates.map(String.init).joined(), destination.realmID == "realm-" + destination.encoding else { throw ProjectionProblem.invalidContext }
+                  (try orbit(of: seed.coordinates)).contains(normalized.coordinates), source.stateReference == Self.signature(normalized.coordinates),
+                  source.encoding == "F2^9-binary-vector", source.realmID == normalized.stateID,
+                  destination.stateReference == Self.signature(tree.rootState.coordinates),
+                  destination.encoding == "F2^9-binary-vector", destination.realmID == tree.rootState.stateID else { throw ProjectionProblem.invalidContext }
             let chains = try rawChains.map { try AeostaraContract.DiagnosticChain(contractJSON: $0) }
             try NativeDiagnosticContext.validate(chains)
             for reference in plan.diagnosticReferences + [source.diagnosticReference, destination.diagnosticReference] + tree.diagnosticReferences { try NativeDiagnosticContext.resolve(reference, in: chains) }
-            guard case .integer(let token) = tree.lineage.member("depth"), let depth = Int(token), depth > 0, depth <= 8,
-                  tree == (try topology(state: tree.rootState, depth: depth, reference: tree.diagnosticReferences[0])) else { throw ProjectionProblem.invalidContext }
-            let nodeIDs = Set(tree.nodes.compactMap { if case .string(let id) = $0.member("nodeID") { return id }; return nil })
+            guard case .integer(let token) = tree.lineage.member("depth"), let depth = Int(token), depth >= 0, depth <= 6,
+                  case .string(let profileName) = tree.lineage.member("profile"), let profile = NativeTopologyProfile(rawValue: profileName),
+                  tree == (try topology(state: tree.rootState, depth: depth, profile: profile, reference: tree.diagnosticReferences[0])) else { throw ProjectionProblem.invalidContext }
+            let nodeIDs = Set(tree.nodes.compactMap { if case .string(let id) = $0.member("node_id") { return id }; return nil })
             for role in roles { guard case .string(let id) = role.member("nodeID"), nodeIDs.contains(id), case .string(let name) = role.member("role"), !name.isEmpty else { throw ProjectionProblem.invalidContext } }
             let axioms = try rawAxioms.map { try AeostaraContract.AxiomDiagnostic(contractJSON: $0) }
             guard let rawSubject = axioms.first?.evidence.member("subject") else { throw ProjectionProblem.missingEvidence }

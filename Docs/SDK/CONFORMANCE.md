@@ -1,3 +1,3 @@
 # SDK conformance evidence
 
-The [native conformance trace](../Conformance_Trace.md) maps the frozen base/ASH obligations to this branch’s implementation and native tests. Source evidence and public binary consumer evidence have separate scopes. The coordinated `0.1.0-rc.1` release guide and manifest report the exact final commits, artifacts, toolchain, executed destinations and limitations. This pointer does not independently assert a passing release gate.
+The [native conformance trace](../Conformance_Trace.md) maps the paired 2.0 development contracts to the macOS SDK source and tests. The 0.1.0-rc.1 release record covers its own earlier implementation. The 0.1.0-rc.2 source requires fresh framework archives, consumer verification and a separate release record.

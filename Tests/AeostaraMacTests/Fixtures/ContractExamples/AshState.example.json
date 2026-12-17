@@ -1,5 +1,5 @@
 {
-  "stateID": "ash-state-stable",
+  "stateID": "APS-REALM-000",
   "coordinates": [
     0,
     0,
@@ -12,5 +12,5 @@
     0
   ],
   "sourceReference": "specs/ash_baseline/ash_state_space_binding.md",
-  "canonicalHash": "ff784047beb4e8645d7fb6484b65579af3b6fb4c49459eabe9b047298321f714"
+  "canonicalHash": "2ec39b8e5281419b8e38ee0825032600b5f9708a1c3289347a7e3507991facae"
 }

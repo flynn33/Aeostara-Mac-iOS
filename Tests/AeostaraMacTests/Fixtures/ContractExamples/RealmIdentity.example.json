@@ -1,6 +1,6 @@
 {
-  "realmID": "realmidentity-realmid",
-  "stateReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
+  "realmID": "APS-REALM-305",
+  "stateReference": "100110001",
   "encoding": "F2^9-binary-vector",
   "diagnosticReference": {
     "diagnosticID": "diagnostic-state-validity-root",

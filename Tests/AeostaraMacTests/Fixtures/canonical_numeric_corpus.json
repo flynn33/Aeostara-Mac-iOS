@@ -1,9 +1,9 @@
 {
   "source": {
     "repository": "https://github.com/flynn33/aeostara",
-    "commit": "774b981ef2267a41c1b1a59497b2b0746a86f32b",
+    "commit": "22cf8e5d15f8738ac39abfed1b0337fd135dd12a",
     "path": "ci/common_checks.py:CanonicalJson.serialize",
-    "sourceSHA256": "13622e735c62b12fa0b9e6261332b4bfce3884795406f05337d48d8d3cc45adc"
+    "sourceSHA256": "f72af2865f07bdc56d01b63c615f958cf3dbfcbf2c0c1586cd98ba110200ade0"
   },
   "scope": "Focused finite numeric compatibility corpus derived by executing the actual pinned CanonicalJson serializer; not complete arbitrary floating-point parity or a runtime dependency",
   "cases": [

@@ -1,6 +1,6 @@
 # Compatibility
 
-Candidate: `0.1.0-rc.1`. Minimum deployment target: macOS 13. Swift package tools: 5.9. Frameworks are dynamic and built with library evolution; that setting does not establish compatibility with every future compiler. Exact Xcode/Swift identity, SDK build versions, source commits and final architecture inspections are recorded in `SDK_MANIFEST.json` and the coordinated release manifest.
+Candidate: `0.1.0-rc.2`. Minimum deployment target: macOS 13. Swift package tools: 5.9. Frameworks are dynamic and built with library evolution; that setting does not establish compatibility with every future compiler. Exact Xcode/Swift identity, SDK build versions, source commits and final architecture inspections are recorded in `SDK_MANIFEST.json` and the coordinated release manifest.
 
 Required variants are native macOS arm64 and toolchain-supported x86_64. Device and simulator are separate XCFramework variants. Cross-compilation is distinct from runtime execution. The release guide records which host/simulator executions passed. Minimum target preservation is not proof of execution on every older OS release.
 

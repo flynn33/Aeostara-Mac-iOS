@@ -2,8 +2,8 @@
   "repairActionID": "repairaction-repairactionid",
   "recoveryStep": {
     "stepID": "recoverystep-stepid",
-    "stepType": "NORMALIZE_STATE",
-    "description": "recoverystep-description",
+    "stepType": "VERIFY",
+    "description": "Verify the selected state against the permitted stable set.",
     "jsonMutationOperations": [],
     "diagnosticReference": {
       "diagnosticID": "diagnostic-state-validity-root",

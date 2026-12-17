@@ -10,6 +10,7 @@ import stat
 import subprocess
 import zipfile
 from artifact_inventory import framework_inventory
+from release_identity import release_identity
 
 
 DOCUMENTS = ('Integration.md', 'Public_API.md', 'Safety_and_Recovery.md', 'Diagnostics.md', 'Compatibility.md', 'Migration.md')
@@ -63,12 +64,11 @@ def main():
     config = json.loads((source / 'SDK/ReleaseConfiguration.json').read_text())
     build_root = args.build_root.resolve()
     build = json.loads((build_root / 'BUILD_MANIFEST.json').read_text())
+    binding = release_identity(source, config, build)
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
     dirty = subprocess.check_output(['git', 'status', '--porcelain=v1', '--untracked-files=all'], cwd=source, text=True).strip()
     if dirty or not build.get('final_release_build') or build.get('source_dirty') or build.get('source_commit') != head:
         raise SystemExit('Packaging requires the exact clean source and a final release build')
-    if build.get('platform') != config['platform'] or build.get('sdk_version') != config['sdk_version']:
-        raise SystemExit('Build/configuration identity mismatch')
     output = args.output.expanduser().resolve()
     if output.exists() or output == source or source in output.parents:
         raise SystemExit('Packaging output must be a new directory outside source')
@@ -126,7 +126,7 @@ let package = Package(
             raise SystemExit('Source identity or cleanliness changed during packaging; no final package receipt issued')
     confirm_source()
     manifest = {'schema_version': '1.0', 'sdk_version': config['sdk_version'], 'platform': config['platform'],
-                'source_commit': head, 'base_commit': config['base_commit'], 'ash_commit': config['ash_commit'],
+                'source_commit': head, **binding,
                 'build_manifest_sha256': sha(build_root / 'BUILD_MANIFEST.json'), 'toolchain': build['toolchain'],
                 'signing': build['signing'], 'framework_inspection': build['framework_inspection'],
                 'products': {modules[0]: [modules[0]], modules[1]: [modules[1], modules[0]]},
@@ -170,7 +170,7 @@ let package = Package(
                 raise SystemExit('ZIP symlink differs from the recorded payload: ' + name)
         if zipped.read(root.name + '/SDK_MANIFEST.json') != (root / 'SDK_MANIFEST.json').read_bytes():
             raise SystemExit('ZIP manifest differs from the staged manifest')
-    receipt = {'sdk_version': config['sdk_version'], 'source_commit': head, 'archive': archive.name,
+    receipt = {**binding, 'sdk_version': config['sdk_version'], 'source_commit': head, 'archive': archive.name,
                'bytes': archive.stat().st_size, 'sha256': sha(archive), 'sdk_manifest_sha256': sha(root / 'SDK_MANIFEST.json'),
                'payload_entries': len(entries), 'exact_zip_inventory_verified': True}
     confirm_source()

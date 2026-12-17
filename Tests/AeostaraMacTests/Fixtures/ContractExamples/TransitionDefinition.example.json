@@ -1,8 +1,8 @@
 {
-  "transitionID": "transitiondefinition-transitionid",
-  "codewordReference": "specs/ash_baseline/state_validity_diagnostic_binding.md",
+  "transitionID": "APS-TRANSITION-CW-09",
+  "codewordReference": "APS-CW-09",
   "preconditions": [
-    "transitiondefinition-preconditions"
+    "Input is a full nine-bit state. The mask is a canonical member."
   ],
   "diagnosticRules": [
     {
